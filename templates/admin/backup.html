@@ -16,7 +16,7 @@
         </p>
         <form method="POST" action="{{ url_for('admin.create_backup_route') }}">
             <button type="submit" class="btn btn-primary" id="create-backup-btn">
-                <span class="nf nf-sm">󰆓</span> Скачать бэкап
+                <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg> Скачать бэкап
             </button>
         </form>
     </div>
@@ -44,7 +44,7 @@
         </div>
 
         <button type="button" class="btn btn-primary" id="restore-btn" onclick="restoreBackup()" disabled>
-            <span class="nf nf-sm">󰑓</span> Восстановить
+            <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#refresh"></use></svg> Восстановить
         </button>
 
         <!-- Прогресс -->

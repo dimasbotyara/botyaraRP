@@ -60,7 +60,7 @@
                     {% if char.creator_id == current_user.id %}
                     <a href="{{ url_for('character.edit', character_id=char.id) }}" class="btn-icon" title="Редактировать">✏️</a>
                     {% endif %}
-                    <button class="btn-icon btn-danger-icon" title="Удалить" onclick="deleteCharacter({{ char.id }}, '{{ char.name }}')">🗑️</button>
+                    <button class="btn-icon btn-danger-icon" title="Удалить" data-name="{{ char.name }}" onclick="deleteCharacter({{ char.id }}, this.dataset.name)">🗑️</button>
                 </div>
                 {% endif %}
             </div>
@@ -98,8 +98,8 @@ searchInput.addEventListener('input', function() {
                         <a href="/chat/character/${c.id}" class="character-card-link">
                             <div class="character-avatar-wrapper">
                                 ${c.avatar_filename
-                                    ? `<img src="/static/uploads/${c.avatar_filename}" alt="${c.name}" class="character-avatar" loading="lazy">`
-                                    : `<div class="character-avatar character-avatar-placeholder">${c.name[0].toUpperCase()}</div>`
+                                    ? `<img src="/static/uploads/${encodeURIComponent(c.avatar_filename)}" alt="${escapeAttribute(c.name)}" class="character-avatar" loading="lazy">`
+                                    : `<div class="character-avatar character-avatar-placeholder">${escapeHtml((c.name[0] || "?").toUpperCase())}</div>`
                                 }
                             </div>
                             <div class="character-info">
@@ -130,6 +130,10 @@ function deleteCharacter(id, name) {
                 if (card) card.remove();
             }
         });
+}
+
+function escapeAttribute(text) {
+    return escapeHtml(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function escapeHtml(text) {

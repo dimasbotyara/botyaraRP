@@ -4,6 +4,7 @@ from models import db, User, Ban, SiteSettings
 from forms import RegisterForm, LoginForm
 from config import Config
 from datetime import datetime
+from urllib.parse import urlsplit
 from services.log_service import log_activity
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
@@ -103,7 +104,12 @@ def login():
                 level='info',
                 category='auth')
             next_page = request.args.get('next')
-            return redirect(next_page if next_page else url_for('main.index'))
+            # Only same-origin absolute paths are allowed, never //host or backslashes.
+            safe_next = (next_page and next_page.startswith('/')
+                         and not next_page.startswith('//') and '\\' not in next_page
+                         and not any(ord(c) < 32 or ord(c) == 127 for c in next_page)
+                         and not urlsplit(next_page).netloc)
+            return redirect(next_page if safe_next else url_for('main.index'))
         else:
             flash('Неверный логин или пароль', 'error')
             log_activity(

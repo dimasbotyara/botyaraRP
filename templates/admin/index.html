@@ -147,7 +147,7 @@
                                            min="0" max="10000000" style="width: 100px;">
                                     <button class="btn btn-sm btn-secondary"
                                             onclick="setTokenLimit({{ user.id }})">
-                                        <span class="nf nf-sm">󰆓</span>
+                                        <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg>
                                     </button>
                                 </div>
                             </td>
@@ -156,7 +156,7 @@
                             <td>
                                 {% if not user.is_admin %}
                                 <button class="btn btn-sm btn-danger"
-                                        onclick="document.getElementById('ban-username').value='{{ user.username }}';">
+                                        data-username="{{ user.username }}" onclick="document.getElementById('ban-username').value=this.dataset.username;">
                                     Бан
                                 </button>
                                 {% endif %}
@@ -197,8 +197,8 @@
                             <td>{{ char.rating }}</td>
                             <td>
                                 <button class="btn btn-sm btn-danger"
-                                        onclick="adminDeleteCharacter({{ char.id }}, '{{ char.name }}')">
-                                    <span class="nf nf-sm">󰆴</span> Удалить
+                                        data-name="{{ char.name }}" onclick="adminDeleteCharacter({{ char.id }}, this.dataset.name)">
+                                    <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg> Удалить
                                 </button>
                             </td>
                         </tr>

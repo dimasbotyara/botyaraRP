@@ -26,14 +26,14 @@
             {% endblock %}
         </div>
         <div class="nav-right">
-            <a href="{{ url_for('main.index') }}" class="nav-link" title="Главная"><span class="nf">󰋜</span></a>
-            <a href="{{ url_for('leaderboard.index') }}" class="nav-link" title="Лидеры"><span class="nf">󰆥</span></a>
-            <a href="{{ url_for('settings.index') }}" class="nav-link" title="Настройки"><span class="nf">󰒓</span></a>
+            <a href="{{ url_for('main.index') }}" class="nav-link" title="Главная"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#home"></use></svg></a>
+            <a href="{{ url_for('leaderboard.index') }}" class="nav-link" title="Лидеры"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trophy"></use></svg></a>
+            <a href="{{ url_for('settings.index') }}" class="nav-link" title="Настройки"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#settings"></use></svg></a>
             {% if current_user.is_admin %}
-            <a href="{{ url_for('admin.index') }}" class="nav-link nav-admin" title="Админ-панель"><span class="nf">󰞍</span></a>
+            <a href="{{ url_for('admin.index') }}" class="nav-link nav-admin" title="Админ-панель"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#crown"></use></svg></a>
             {% endif %}
             <span class="nav-user">{{ current_user.get_display_name() }}</span>
-            <a href="{{ url_for('auth.logout') }}" class="nav-link" title="Выйти"><span class="nf">󰍃</span></a>
+            <a href="{{ url_for('auth.logout') }}" class="nav-link" title="Выйти"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#logout"></use></svg></a>
         </div>
     </nav>
     {% endif %}
@@ -52,6 +52,7 @@
         {% block content %}{% endblock %}
     </main>
 
+    <script>const ICONS_URL = {{ url_for('static', filename='icons.svg') | tojson }};</script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>
