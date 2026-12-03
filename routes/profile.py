@@ -30,7 +30,7 @@ def view(username):
 
     # Суммарный рейтинг полученный персонажами
     total_rating = 0
-    for char in Character.query.filter_by(creator_id=user.id).all():
+    for char in characters:
         for chat in Chat.query.filter_by(character_id=char.id).all():
             for msg in Message.query.filter_by(chat_id=chat.id, role='assistant').all():
                 total_rating += msg.rating

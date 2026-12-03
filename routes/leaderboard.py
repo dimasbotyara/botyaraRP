@@ -37,7 +37,7 @@ def index():
         user_stats.sort(key=lambda x: x['total_messages'], reverse=True)
 
     # --- Лидерборд персонажей ---
-    characters = Character.query.all()
+    characters = Character.query.filter_by(is_private=False).all()
 
     char_stats = []
     for char in characters:

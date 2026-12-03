@@ -1,6 +1,4 @@
 import threading
-import queue
-import time
 from collections import OrderedDict
 
 class GenerationQueue:
@@ -13,11 +11,10 @@ class GenerationQueue:
         self._current_task = None  # ID текущей задачи (user_id, chat_id)
         self._queue = OrderedDict()  # task_id -> event
         self._cancel_flags = {}  # task_id -> threading.Event
-        self._position_lock = threading.Lock()
 
     def get_position(self, task_id):
         """Получить позицию в очереди. 0 = сейчас генерируется, -1 = не в очереди"""
-        with self._position_lock:
+        with self._lock:
             if self._current_task == task_id:
                 return 0
             keys = list(self._queue.keys())
@@ -34,13 +31,13 @@ class GenerationQueue:
         cancel_flag = threading.Event()
 
         with self._lock:
+            self._cancel_flags[task_id] = cancel_flag
             if self._current_task is None:
                 self._current_task = task_id
                 ready_event.set()  # Сразу готов
             else:
                 self._queue[task_id] = ready_event
 
-        self._cancel_flags[task_id] = cancel_flag
         return ready_event, cancel_flag
 
     def dequeue(self, task_id):
@@ -61,15 +58,27 @@ class GenerationQueue:
                 del self._cancel_flags[task_id]
 
     def cancel(self, task_id):
-        """Отменить генерацию."""
-        if task_id in self._cancel_flags:
-            self._cancel_flags[task_id].set()
+        """Отменить конкретную генерацию."""
+        with self._lock:
+            flag = self._cancel_flags.get(task_id)
+            if flag:
+                flag.set()
+                return True
+            return False
+
+    def cancel_by_prefix(self, prefix):
+        """Отменить все задачи чата одним атомарным действием."""
+        with self._lock:
+            flags = [flag for task_id, flag in self._cancel_flags.items()
+                     if task_id.startswith(prefix)]
+            for flag in flags:
+                flag.set()
+            return len(flags)
 
     def is_cancelled(self, task_id):
-        """Проверить, отменена ли генерация."""
-        if task_id in self._cancel_flags:
-            return self._cancel_flags[task_id].is_set()
-        return False
+        with self._lock:
+            flag = self._cancel_flags.get(task_id)
+            return flag.is_set() if flag else False
 
     def queue_size(self):
         with self._lock:

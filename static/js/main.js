@@ -2,40 +2,10 @@
    MAIN.JS — Глобальные утилиты
    ============================================================ */
 
-// ===== NERD FONT ИКОНКИ =====
-// Символы из Nerd Font — гарантированно работают как текст
-
-const NF = {
-    home:       '󰋜',
-    trophy:     '󰆥',
-    settings:   '󰒓',
-    crown:      '󰞍',
-    logout:     '󰍃',
-    copy:       '󰆏',
-    edit:       '󰏫',
-    trash:      '󰆴',
-    refresh:    '󰑓',
-    thumbsUp:   '󰍷',
-    thumbsDown: '󰍸',
-    send:       '󰒊',
-    stop:       '󰓛',
-    menu:       '󰍜',
-    search:     '󰍉',
-    sparkles:   '󰙴',
-    eye:        '󰈈',
-    eyeOff:     '󰈉',
-    arrowLeft:  '󰁍',
-    plus:       '󰐕',
-    chat:       '󰍩',
-    save:       '󰆓',
-    camera:     '󰄀',
-    close:      '󰅖',
-};
-
-// Хелпер: создаёт span с иконкой
+// Lucide SVG icons, served locally (see static/ICON-LICENSE.txt).
 function nfIcon(name, size) {
     const cls = size ? `nf nf-${size}` : 'nf';
-    return `<span class="${cls}">${NF[name] || ''}</span>`;
+    return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="${ICONS_URL}#${name}"></use></svg>`;
 }
 
 // ===== Escape HTML =====

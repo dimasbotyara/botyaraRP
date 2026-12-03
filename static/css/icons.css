@@ -1,63 +1,8 @@
-/* ============================================================
-   NERD FONT ИКОНКИ
-   ============================================================ */
-
-@font-face {
-    font-family: 'NerdFont';
-    src: url('../fonts/SymbolsNerdFontMono-Regular.ttf') format('truetype');
-    font-weight: normal;
-    font-style: normal;
-    font-display: swap;
-}
-
-/* Базовый класс иконки */
-.nf {
-    font-family: 'NerdFont', monospace;
-    font-style: normal;
-    font-weight: normal;
-    font-variant: normal;
-    text-transform: none;
-    line-height: 1;
-    display: inline-block;
-    vertical-align: middle;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-}
-
-/* Размеры */
-.nf-sm {
-    font-size: 0.9em;
-}
-
-.nf-md {
-    font-size: 1.15em;
-}
-
-.nf-lg {
-    font-size: 1.4em;
-}
-
-/* Кнопки навигации — иконки чуть крупнее */
-.nav-link .nf {
-    font-size: 1.2em;
-}
-
-/* Кнопки действий сообщений */
-.msg-action-btn .nf {
-    font-size: 0.95em;
-}
-
-/* Сайдбар мелкие кнопки */
-.btn-icon-tiny .nf {
-    font-size: 0.85em;
-}
-
-/* Кнопка отправки */
-.chat-send-btn .nf {
-    font-size: 1.2em;
-}
-
-/* Кнопка бургер-меню */
-.sidebar-toggle .nf {
-    font-size: 1.4em;
-}
+.nf { width: 1em; height: 1em; display: inline-block; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nf-sm { font-size: .9em; }
+.nf-md { font-size: 1.15em; }
+.nf-lg { font-size: 1.4em; }
+.nav-link .nf, .chat-send-btn .nf { font-size: 1.2em; }
+.msg-action-btn .nf { font-size: .95em; }
+.btn-icon-tiny .nf { font-size: .85em; }
+.sidebar-toggle .nf { font-size: 1.4em; }

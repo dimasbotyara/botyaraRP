@@ -1,7 +1,7 @@
 import json
 import uuid
 import threading
-from flask import Blueprint, render_template, request, jsonify, Response, redirect, url_for
+from flask import Blueprint, render_template, request, jsonify, Response, redirect, url_for, stream_with_context
 from flask_login import login_required, current_user
 from models import db, Character, Chat, Message, SiteSettings, User
 from services.llm_service import build_messages, stream_chat_completion, generate_chat_title, estimate_tokens
@@ -47,7 +47,7 @@ def character_chats(character_id):
 
     active_chat_id = request.args.get('chat_id', type=int)
     if active_chat_id:
-        active_chat = Chat.query.filter_by(id=active_chat_id, user_id=current_user.id).first()
+        active_chat = Chat.query.filter_by(id=active_chat_id, user_id=current_user.id, character_id=character_id).first()
         if not active_chat:
             active_chat = chats[0]
     else:
@@ -68,6 +68,9 @@ def character_chats(character_id):
 @login_required
 def create_chat(character_id):
     character = Character.query.get_or_404(character_id)
+
+    if character.is_private and character.creator_id != current_user.id and not current_user.is_admin:
+        return jsonify({'error': 'Нет доступа к персонажу'}), 403
 
     existing_count = Chat.query.filter_by(
         user_id=current_user.id,
@@ -168,6 +171,13 @@ def generate_stream(chat_id):
     settings = SiteSettings.get_settings()
     user = User.query.get(current_user.id)
 
+    if user.is_banned() or not user.check_token_limit():
+        error = 'Ваш аккаунт заблокирован' if user.is_banned() else 'Превышен лимит токенов в час. Подождите.'
+        def err():
+            yield f"data: {json.dumps({'error': error})}\n\n"
+            yield "data: [DONE]\n\n"
+        return Response(err(), mimetype='text/event-stream')
+
     if not settings.rp_model:
         def err():
             yield f"data: {json.dumps({'error': 'Модель не выбрана. Обратитесь к администратору.'})}\n\n"
@@ -178,8 +188,9 @@ def generate_stream(chat_id):
     try:
         llm_messages, total_tokens = build_messages(chat, user, character, settings)
     except Exception as e:
+        error_message = f'Ошибка построения промпта: {e}'
         def err():
-            yield f"data: {json.dumps({'error': f'Ошибка построения промпта: {str(e)}'})}\n\n"
+            yield f"data: {json.dumps({'error': error_message})}\n\n"
             yield "data: [DONE]\n\n"
         return Response(err(), mimetype='text/event-stream')
 
@@ -195,21 +206,22 @@ def generate_stream(chat_id):
     def stream():
         ready_event, cancel_flag = generation_queue.enqueue(task_id)
 
-        position = generation_queue.get_position(task_id)
-        if position > 0:
-            yield f"data: {json.dumps({'queue_position': position})}\n\n"
-
-        while not ready_event.is_set():
-            if cancel_flag.is_set():
-                generation_queue.dequeue(task_id)
-                yield f"data: {json.dumps({'cancelled': True})}\n\n"
-                yield "data: [DONE]\n\n"
-                return
-            position = generation_queue.get_position(task_id)
-            yield f"data: {json.dumps({'queue_position': position})}\n\n"
-            ready_event.wait(timeout=1)
-
         try:
+            position = generation_queue.get_position(task_id)
+            if position > 0:
+                yield f"data: {json.dumps({'queue_position': position})}\n\n"
+
+            while not ready_event.is_set():
+                if cancel_flag.is_set():
+                    yield f"data: {json.dumps({'cancelled': True})}\n\n"
+                    return
+                position = generation_queue.get_position(task_id)
+                yield f"data: {json.dumps({'queue_position': position})}\n\n"
+                ready_event.wait(timeout=1)
+
+            if cancel_flag.is_set():
+                yield f"data: {json.dumps({'cancelled': True})}\n\n"
+                return
             full_response = ""
 
             for chunk in stream_chat_completion(llm_messages, rp_model, cancel_flag):
@@ -276,9 +288,9 @@ def generate_stream(chat_id):
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
         finally:
             generation_queue.dequeue(task_id)
-            yield "data: [DONE]\n\n"
+        yield "data: [DONE]\n\n"
 
-    return Response(stream(), mimetype='text/event-stream',
+    return Response(stream_with_context(stream()), mimetype='text/event-stream',
                     headers={
                         'Cache-Control': 'no-cache',
                         'X-Accel-Buffering': 'no',
@@ -290,10 +302,8 @@ def generate_stream(chat_id):
 @login_required
 def cancel_generation(chat_id):
     task_prefix = f"{current_user.id}_{chat_id}_"
-    for task_id in list(generation_queue._cancel_flags.keys()):
-        if task_id.startswith(task_prefix):
-            generation_queue.cancel(task_id)
-            return jsonify({'success': True})
+    if generation_queue.cancel_by_prefix(task_prefix):
+        return jsonify({'success': True})
     return jsonify({'error': 'Генерация не найдена'}), 404
 
 
@@ -301,7 +311,7 @@ def cancel_generation(chat_id):
 @login_required
 def rate_message(message_id):
     message = Message.query.get_or_404(message_id)
-    chat = Chat.query.get(message.chat_id)
+    chat = Chat.query.get_or_404(message.chat_id)
 
     if chat.user_id != current_user.id:
         return jsonify({'error': 'Нет прав'}), 403
@@ -329,7 +339,7 @@ def rate_message(message_id):
 @login_required
 def edit_message(message_id):
     message = Message.query.get_or_404(message_id)
-    chat = Chat.query.get(message.chat_id)
+    chat = Chat.query.get_or_404(message.chat_id)
 
     if chat.user_id != current_user.id:
         return jsonify({'error': 'Нет прав'}), 403
@@ -339,7 +349,10 @@ def edit_message(message_id):
 
     if not new_content:
         return jsonify({'error': 'Пустое сообщение'}), 400
+    if len(new_content) > 10000:
+        return jsonify({'error': 'Сообщение слишком длинное'}), 400
 
+    chat.updated_at = datetime.utcnow()
     message.content = new_content
     db.session.commit()
 
@@ -355,12 +368,13 @@ def edit_message(message_id):
 @login_required
 def delete_message(message_id):
     message = Message.query.get_or_404(message_id)
-    chat = Chat.query.get(message.chat_id)
+    chat = Chat.query.get_or_404(message.chat_id)
 
     if chat.user_id != current_user.id:
         return jsonify({'error': 'Нет прав'}), 403
 
     db.session.delete(message)
+    chat.updated_at = datetime.utcnow()
     db.session.commit()
 
     return jsonify({'success': True})
@@ -371,15 +385,27 @@ def delete_message(message_id):
 def regenerate_last(chat_id):
     chat = Chat.query.filter_by(id=chat_id, user_id=current_user.id).first_or_404()
 
-    last_bot_msg = Message.query.filter_by(
-        chat_id=chat_id, role='assistant'
-    ).order_by(Message.created_at.desc()).first()
+    if current_user.is_banned():
+        return jsonify({'error': 'Ваш аккаунт заблокирован'}), 403
+    if not current_user.check_token_limit():
+        return jsonify({'error': 'Превышен лимит токенов в час. Подождите.'}), 429
 
-    if last_bot_msg:
-        db.session.delete(last_bot_msg)
+    messages = Message.query.filter_by(chat_id=chat_id).order_by(
+        Message.created_at.asc(), Message.id.asc()).all()
+    if not messages or not any(msg.role == 'user' for msg in messages):
+        return jsonify({'error': 'Сначала отправьте сообщение персонажу'}), 400
+
+    last = messages[-1]
+    deleted_id = None
+    if last.role == 'assistant':
+        deleted_id = last.id
+        db.session.delete(last)
+        chat.updated_at = datetime.utcnow()
         db.session.commit()
+    elif last.role != 'user':
+        return jsonify({'error': 'Невозможно регенерировать это сообщение'}), 400
 
-    return jsonify({'success': True})
+    return jsonify({'success': True, 'deleted_message_id': deleted_id})
 
 
 @chat_bp.route('/messages/<int:chat_id>')

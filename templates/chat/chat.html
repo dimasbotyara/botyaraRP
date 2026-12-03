@@ -3,7 +3,7 @@
 
 {% block nav_left %}
 <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()">
-    <span class="nf">󰍜</span>
+    <svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#menu"></use></svg>
 </button>
 <a href="{{ url_for('main.index') }}" class="nav-brand">{{ site_name }}</a>
 {% endblock %}
@@ -13,10 +13,10 @@
     <aside class="chat-sidebar" id="chat-sidebar">
         <div class="sidebar-header">
             <a href="{{ url_for('main.index') }}" class="btn btn-secondary btn-sm btn-full">
-                <span class="nf nf-sm">󰁍</span> К персонажам
+                <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#arrowLeft"></use></svg> К персонажам
             </a>
             <button class="btn btn-primary btn-sm btn-full" onclick="createNewChat()" style="margin-top: 0.5rem;">
-                <span class="nf nf-sm">󰐕</span> Новый чат
+                <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#plus"></use></svg> Новый чат
             </button>
         </div>
 
@@ -33,8 +33,8 @@
                     <span class="chat-meta">{{ chat_item.message_count }} сообщ.</span>
                 </a>
                 <div class="sidebar-chat-actions">
-                    <button class="btn-icon-tiny" title="Переименовать" onclick="event.preventDefault(); renameChat({{ chat_item.id }})"><span class="nf">󰏫</span></button>
-                    <button class="btn-icon-tiny btn-danger-icon" title="Удалить" onclick="event.preventDefault(); deleteChat({{ chat_item.id }})"><span class="nf">󰆴</span></button>
+                    <button class="btn-icon-tiny" title="Переименовать" onclick="event.preventDefault(); renameChat({{ chat_item.id }})"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#edit"></use></svg></button>
+                    <button class="btn-icon-tiny btn-danger-icon" title="Удалить" onclick="event.preventDefault(); deleteChat({{ chat_item.id }})"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg></button>
                 </div>
             </div>
             {% endfor %}
@@ -60,9 +60,9 @@
                     <div class="message-bubble user-bubble">
                         <div class="message-content" id="msg-content-{{ msg.id }}">{{ msg.content }}</div>
                         <div class="message-actions">
-                            <button class="msg-action-btn" onclick="copyMessage({{ msg.id }})" title="Копировать"><span class="nf">󰆏</span></button>
-                            <button class="msg-action-btn" onclick="editMessage({{ msg.id }})" title="Редактировать"><span class="nf">󰏫</span></button>
-                            <button class="msg-action-btn msg-action-danger" onclick="deleteMessage({{ msg.id }})" title="Удалить"><span class="nf">󰆴</span></button>
+                            <button class="msg-action-btn" onclick="copyMessage({{ msg.id }})" title="Копировать"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#copy"></use></svg></button>
+                            <button class="msg-action-btn" onclick="editMessage({{ msg.id }})" title="Редактировать"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#edit"></use></svg></button>
+                            <button class="msg-action-btn msg-action-danger" onclick="deleteMessage({{ msg.id }})" title="Удалить"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg></button>
                         </div>
                     </div>
                 </div>
@@ -79,14 +79,14 @@
                     <div class="message-bot-body">
                         <div class="message-content rendered-markdown" id="msg-content-{{ msg.id }}">{{ msg.content }}</div>
                         <div class="message-actions">
-                            <button class="msg-action-btn" onclick="copyMessage({{ msg.id }})" title="Копировать"><span class="nf">󰆏</span></button>
-                            <button class="msg-action-btn" onclick="editMessage({{ msg.id }})" title="Редактировать"><span class="nf">󰏫</span></button>
-                            <button class="msg-action-btn msg-action-danger" onclick="deleteMessage({{ msg.id }})" title="Удалить"><span class="nf">󰆴</span></button>
-                            <button class="msg-action-btn" onclick="regenerateMessage()" title="Регенерация"><span class="nf">󰑓</span></button>
+                            <button class="msg-action-btn" onclick="copyMessage({{ msg.id }})" title="Копировать"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#copy"></use></svg></button>
+                            <button class="msg-action-btn" onclick="editMessage({{ msg.id }})" title="Редактировать"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#edit"></use></svg></button>
+                            <button class="msg-action-btn msg-action-danger" onclick="deleteMessage({{ msg.id }})" title="Удалить"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg></button>
+                            <button class="msg-action-btn" onclick="regenerateMessage()" title="Регенерация"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#refresh"></use></svg></button>
                             <div class="rating-buttons">
-                                <button class="msg-action-btn rating-btn {{ 'rating-active' if msg.rating == 1 }}" onclick="rateMessage({{ msg.id }}, 'like')" title="Лайк"><span class="nf">󰍷</span></button>
+                                <button class="msg-action-btn rating-btn {{ 'rating-active' if msg.rating == 1 }}" onclick="rateMessage({{ msg.id }}, 'like')" title="Лайк"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#thumbsUp"></use></svg></button>
                                 <span class="rating-value" id="rating-{{ msg.id }}">{{ msg.rating if msg.rating != 0 else '' }}</span>
-                                <button class="msg-action-btn rating-btn {{ 'rating-active' if msg.rating == -1 }}" onclick="rateMessage({{ msg.id }}, 'dislike')" title="Дизлайк"><span class="nf">󰍸</span></button>
+                                <button class="msg-action-btn rating-btn {{ 'rating-active' if msg.rating == -1 }}" onclick="rateMessage({{ msg.id }}, 'dislike')" title="Дизлайк"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#thumbsDown"></use></svg></button>
                             </div>
                         </div>
                     </div>
@@ -104,7 +104,7 @@
             <div class="chat-input-wrapper" id="chat-input-wrapper">
                 <textarea class="chat-input" id="chat-input" rows="1" placeholder="Написать сообщение..." maxlength="10000"></textarea>
                 <button class="chat-send-btn" id="send-btn" onclick="sendMessage()" title="Отправить">
-                    <span class="nf" id="send-icon">󰒊</span>
+                    <svg class="nf" id="send-icon" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#send"></use></svg>
                 </button>
             </div>
         </div>
@@ -121,6 +121,7 @@ const ACTIVE_CHAT_ID = {{ active_chat.id }};
 const CHARACTER_NAME = {{ character.name | tojson }};
 const CHARACTER_AVATAR = {{ (character.avatar_filename or '') | tojson }};
 let isGenerating = false;
+let isSending = false;
 let eventSource = null;
 
 // ============================================================
@@ -173,7 +174,6 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) && window.visualViewport) {
 
 function scrollToBottom() { if (chatMessages) chatMessages.scrollTop = chatMessages.scrollHeight; }
 
-document.querySelectorAll('.rendered-markdown').forEach(el => { el.innerHTML = renderMarkdown(el.textContent); });
 
 // ============================================================
 // ШАБЛОНЫ КНОПОК
@@ -221,7 +221,7 @@ function showTypingIndicator() {
     div.innerHTML = `
         ${CHARACTER_AVATAR
             ? `<img src="/static/uploads/${CHARACTER_AVATAR}" alt="" class="message-bot-avatar">`
-            : `<div class="message-bot-avatar message-bot-avatar-placeholder">${CHARACTER_NAME[0].toUpperCase()}</div>`
+            : `<div class="message-bot-avatar message-bot-avatar-placeholder">${escapeHtml((CHARACTER_NAME[0] || "?").toUpperCase())}</div>`
         }
         <div class="typing-dots">
             <div class="typing-dot"></div>
@@ -249,7 +249,7 @@ function appendBotMessageStart() {
         <div class="message-bot-header">
             ${CHARACTER_AVATAR
                 ? `<img src="/static/uploads/${CHARACTER_AVATAR}" alt="" class="message-bot-avatar">`
-                : `<div class="message-bot-avatar message-bot-avatar-placeholder">${CHARACTER_NAME[0].toUpperCase()}</div>`
+                : `<div class="message-bot-avatar message-bot-avatar-placeholder">${escapeHtml((CHARACTER_NAME[0] || "?").toUpperCase())}</div>`
             }
             <span class="message-bot-name">${escapeHtml(CHARACTER_NAME)}</span>
         </div>
@@ -275,19 +275,29 @@ function appendSystemMessage(text) {
 
 function sendMessage() {
     const text = chatInput.value.trim();
-    if (!text || isGenerating) return;
+    if (!text || isGenerating || isSending) return;
+    isSending = true;
+    document.getElementById('send-btn').disabled = true;
     appendUserMessage(text);
     resetInput();
 
     fetch(`/chat/send/${ACTIVE_CHAT_ID}`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:text}) })
     .then(r => r.json())
     .then(data => {
-        if (data.error) { appendSystemMessage('Ошибка: '+data.error); return; }
+        if (data.error) throw new Error(data.error);
         const t = document.querySelector('[data-message-id="temp-user"]');
         if (t) { t.dataset.messageId = data.message_id; const a = t.querySelector('.message-actions'); if (a) a.innerHTML = buildUserActions(data.message_id); }
+        isSending = false;
+        document.getElementById('send-btn').disabled = false;
         startGeneration();
     })
-    .catch(err => appendSystemMessage('Ошибка: '+err.message));
+    .catch(err => {
+        document.querySelector('[data-message-id="temp-user"]')?.remove();
+        if (!chatInput.value) { chatInput.value = text; autoResizeInput(); }
+        isSending = false;
+        document.getElementById('send-btn').disabled = false;
+        appendSystemMessage('Ошибка: '+err.message);
+    });
 }
 
 function startGeneration() {
@@ -296,7 +306,6 @@ function startGeneration() {
     showTypingIndicator();
     
     let rawText = '';
-    const contentEl = document.getElementById('streaming-content');
     const qi = document.getElementById('queue-indicator');
 
     eventSource = new EventSource(`/chat/generate/${ACTIVE_CHAT_ID}`);
@@ -304,14 +313,14 @@ function startGeneration() {
         if (e.data === '[DONE]') { finishGeneration(); return; }
         try {
             const d = JSON.parse(e.data);
-            if (d.queue_position) { qi.style.display='flex'; document.getElementById('queue-text').textContent=`Место в очереди: ${d.queue_position}`; return; }
-            if (d.chunk) { qi.style.display='none'; rawText+=d.chunk; contentEl.innerHTML=renderMarkdown(rawText); scrollToBottom(); }
+            if (d.queue_position > 0) { qi.style.display='flex'; document.getElementById('queue-text').textContent=`Место в очереди: ${d.queue_position}`; return; }
+            if (d.chunk) { qi.style.display='none'; if (!document.getElementById('streaming-content')) appendBotMessageStart(); rawText+=d.chunk; document.getElementById('streaming-content').innerHTML=renderMarkdown(rawText); scrollToBottom(); }
             if (d.done) {
                 const sm = document.getElementById('streaming-message');
                 if (sm) {
                     sm.dataset.messageId = d.message_id;
                     const ac = document.getElementById('streaming-actions');
-                    if (ac) { ac.style.display='flex'; ac.innerHTML=buildBotActions(d.message_id); }
+                    if (ac) { ac.style.display='flex'; ac.innerHTML=buildBotActions(d.message_id); ac.removeAttribute('id'); }
                     const cd = document.getElementById('streaming-content');
                     if (cd) cd.id = `msg-content-${d.message_id}`;
                     sm.removeAttribute('id');
@@ -322,7 +331,7 @@ function startGeneration() {
             if (d.cancelled) finishGeneration();
         } catch(err) { console.error('SSE error:',err); }
     };
-    eventSource.onerror = () => finishGeneration();
+    eventSource.onerror = () => { appendSystemMessage('Соединение с сервером прервано. Ответ мог не сохраниться.'); finishGeneration(); };
 }
 
 function finishGeneration() {
@@ -330,8 +339,9 @@ function finishGeneration() {
     if (eventSource) { eventSource.close(); eventSource=null; }
     updateSendButton();
     document.getElementById('queue-indicator').style.display='none';
-    const a = document.getElementById('streaming-actions');
-    if (a) a.style.display='flex';
+    hideTypingIndicator();
+    const pending = document.getElementById('streaming-message');
+    if (pending) { pending.removeAttribute('id'); pending.querySelector('#streaming-content')?.removeAttribute('id'); pending.querySelector('#streaming-actions')?.remove(); }
 }
 
 function stopGeneration() { fetch(`/chat/cancel/${ACTIVE_CHAT_ID}`,{method:'POST'}); }
@@ -340,12 +350,12 @@ function updateSendButton() {
     const btn = document.getElementById('send-btn');
     const ic = document.getElementById('send-icon');
     if (isGenerating) {
-        ic.textContent = NF.stop;
+        ic.innerHTML = '<use href="{{ url_for('static', filename='icons.svg') }}#stop"></use>';
         btn.onclick = stopGeneration;
         btn.title = 'Остановить';
         btn.classList.add('stop-btn');
     } else {
-        ic.textContent = NF.send;
+        ic.innerHTML = '<use href="{{ url_for('static', filename='icons.svg') }}#send"></use>';
         btn.onclick = sendMessage;
         btn.title = 'Отправить';
         btn.classList.remove('stop-btn');
@@ -389,10 +399,23 @@ function deleteMessage(id) {
 }
 
 function regenerateMessage() {
-    if(isGenerating) return;
-    fetch(`/chat/regenerate/${ACTIVE_CHAT_ID}`,{method:'POST'}).then(r=>r.json()).then(d=>{
-        if(d.success){ const ms=document.querySelectorAll('.message-bot'); if(ms.length>0) ms[ms.length-1].remove(); startGeneration(); }
-    });
+    if (isGenerating || isSending) return;
+    isSending = true;
+    document.getElementById('send-btn').disabled = true;
+    fetch(`/chat/regenerate/${ACTIVE_CHAT_ID}`, {method:'POST'})
+        .then(r => r.json())
+        .then(d => {
+            if (d.error) throw new Error(d.error);
+            if (d.deleted_message_id) document.querySelector(`[data-message-id="${d.deleted_message_id}"]`)?.remove();
+            isSending = false;
+            document.getElementById('send-btn').disabled = false;
+            startGeneration();
+        })
+        .catch(err => {
+            isSending = false;
+            document.getElementById('send-btn').disabled = false;
+            appendSystemMessage('Ошибка: ' + err.message);
+        });
 }
 
 function rateMessage(id,action) {
