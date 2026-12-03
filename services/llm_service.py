@@ -1,6 +1,27 @@
-import requests
 import json
-from models import SiteSettings, db
+import threading
+
+import requests
+from flask import current_app, has_app_context
+
+from models import SiteSettings
+
+
+class LLMError(Exception):
+    """Структурированная ошибка LLM (аудит п. 25).
+
+    Отделяется от текста модели: не попадает в историю чата и не
+    списывает токены, а уходит клиенту отдельным SSE-событием error.
+    """
+
+
+def _timeouts():
+    if has_app_context():
+        return (
+            current_app.config.get('LM_STUDIO_CONNECT_TIMEOUT', 5),
+            current_app.config.get('LM_STUDIO_READ_TIMEOUT', 120),
+        )
+    return 5, 120
 
 
 def get_lm_studio_base_url():
@@ -12,7 +33,8 @@ def get_available_models():
     """Получить список доступных моделей из LM Studio."""
     try:
         base_url = get_lm_studio_base_url()
-        response = requests.get(f"{base_url}/v1/models", timeout=5)
+        connect_timeout, _ = _timeouts()
+        response = requests.get(f"{base_url}/v1/models", timeout=(connect_timeout, 10))
         if response.status_code == 200:
             data = response.json()
             models = []
@@ -20,7 +42,7 @@ def get_available_models():
                 models.append(model.get('id', ''))
             return models
     except Exception as e:
-        print(f"Ошибка получения моделей: {e}")
+        current_app.logger.warning(f"Ошибка получения моделей: {e}")
     return []
 
 
@@ -38,8 +60,11 @@ def estimate_tokens(text):
 def build_messages(chat, user, character, settings):
     """
     Собирает массив сообщений для LM Studio.
-    ВАЖНО: роли должны строго чередоваться user/assistant/user/assistant
-    после system. Первое сообщение после system должно быть user.
+
+    Бюджет контекста берётся из настроек (context_size) с обязательным
+    резервом под ответ модели (max_response_tokens) — аудит п. 22.
+    Роли строго чередуются user/assistant после system; первое
+    сообщение после system — user.
     """
     from models import Message
 
@@ -76,24 +101,34 @@ def build_messages(chat, user, character, settings):
 
     system_prompt = "\n\n".join(system_parts)
 
-    # === Считаем токены ===
+    # === Бюджет токенов (аудит п. 22) ===
     system_tokens = estimate_tokens(system_prompt)
-    max_context_tokens = 8000
-    available_tokens = max_context_tokens - system_tokens
+    context_size = settings.context_size or 8000
+    response_reserve = settings.max_response_tokens or 2048
+    available_tokens = context_size - response_reserve - system_tokens
+    if available_tokens <= 0:
+        raise ValueError(
+            'Системный промпт не помещается в контекст модели: '
+            f'промпт ~{system_tokens} токенов, контекст {context_size}, '
+            f'резерв ответа {response_reserve}. Увеличьте размер контекста '
+            'или сократите промпты в настройках.'
+        )
 
     # === Собираем историю чата ===
-    all_messages = Message.query.filter_by(chat_id=chat.id).order_by(Message.created_at.asc()).all()
+    all_messages = Message.query.filter_by(chat_id=chat.id).order_by(
+        Message.created_at.asc(), Message.id.asc()).all()
 
-    # Фильтруем: пропускаем первое сообщение assistant если оно совпадает с first_message
-    # (оно уже в системном промпте)
+    # Приветствие пропускаем по явному флагу (аудит п. 24): оно уже в
+    # системном промпте. Для старых записей без флага — только самая
+    # первая запись чата, совпадающая с текущим приветствием.
     filtered_messages = []
-    skipped_first = False
-    for msg in all_messages:
-        if (not skipped_first and
-            msg.role == 'assistant' and
-            character.first_message and
-            msg.content.strip() == character.first_message.strip()):
-            skipped_first = True
+    for idx, msg in enumerate(all_messages):
+        if msg.role == 'system':
+            continue
+        if msg.is_greeting:
+            continue
+        if (idx == 0 and msg.role == 'assistant' and character.first_message
+                and msg.content.strip() == character.first_message.strip()):
             continue
         filtered_messages.append(msg)
 
@@ -111,8 +146,6 @@ def build_messages(chat, user, character, settings):
         total_tokens += msg_tokens
 
     # === Гарантируем правильное чередование ролей ===
-    # После system первое сообщение ДОЛЖНО быть user
-    # Роли должны чередоваться: user, assistant, user, assistant...
     fixed_history = fix_role_alternation(history)
 
     # === Финальный массив ===
@@ -124,70 +157,87 @@ def build_messages(chat, user, character, settings):
 
 def fix_role_alternation(history):
     """
-    Гарантирует строгое чередование user/assistant.
-    - Первое сообщение должно быть user
-    - Не может быть два user или два assistant подряд
-    - Последнее сообщение должно быть user (мы ждём ответ assistant)
+    Гарантирует строгое чередование user/assistant без искусственных
+    вставок (аудит п. 23):
+    - подряд идущие сообщения одной роли склеиваются в одно;
+    - ведущие assistant убираются (приветствие уже в системном промпте);
+    - хвостовой assistant без нового user убирается — генерация должна
+      отвечать на сообщение пользователя, а не продолжать свой же текст.
     """
     if not history:
-        return history
+        return []
 
-    fixed = []
-    expected_role = 'user'  # Первое после system должно быть user
-
+    merged = []
     for msg in history:
-        if msg['role'] == expected_role:
-            fixed.append(msg)
-            expected_role = 'assistant' if expected_role == 'user' else 'user'
-        elif msg['role'] == 'user' and expected_role == 'assistant':
-            # Пропущен assistant — вставляем пустышку
-            fixed.append({"role": "assistant", "content": "..."})
-            fixed.append(msg)
-            expected_role = 'assistant'
-        elif msg['role'] == 'assistant' and expected_role == 'user':
-            # Пропущен user — вставляем пустышку
-            fixed.append({"role": "user", "content": "..."})
-            fixed.append(msg)
-            expected_role = 'user'
+        if merged and merged[-1]['role'] == msg['role']:
+            merged[-1] = {
+                'role': msg['role'],
+                'content': merged[-1]['content'] + '\n\n' + msg['content'],
+            }
+        else:
+            merged.append({'role': msg['role'], 'content': msg['content']})
 
-    # Последнее сообщение должно быть user
-    if fixed and fixed[-1]['role'] != 'user':
-        # Убираем последнее assistant если после него нет user
-        # (значит мы отправили без нового сообщения — не должно случиться)
-        pass
+    while merged and merged[0]['role'] != 'user':
+        merged.pop(0)
+    while merged and merged[-1]['role'] != 'user':
+        merged.pop()
 
-    return fixed
+    return merged
 
 
-def stream_chat_completion(messages, model, cancel_flag=None):
+def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048):
     """
     Потоковая генерация через LM Studio API.
-    Yields: куски текста по мере генерации.
+
+    Yields: куски текста модели. Ошибки подключения/API поднимаются как
+    LLMError (аудит п. 25), а не подмешиваются в текст ответа.
+
+    Отмена (аудит п. 12): отдельный watcher закрывает HTTP-соединение,
+    как только выставлен cancel_flag, не дожидаясь следующей строки
+    или таймаута чтения.
     """
     base_url = get_lm_studio_base_url()
+    connect_timeout, read_timeout = _timeouts()
 
     payload = {
         "model": model,
         "messages": messages,
         "stream": True,
         "temperature": 0.8,
-        "max_tokens": 2048,
+        "max_tokens": max_tokens,
     }
+
+    response = None
+    watcher_stop = threading.Event()
+
+    def cancelled():
+        return cancel_flag is not None and cancel_flag.is_set()
 
     try:
         response = requests.post(
             f"{base_url}/v1/chat/completions",
             json=payload,
             stream=True,
-            timeout=120
+            timeout=(connect_timeout, read_timeout),
         )
 
         if response.status_code != 200:
-            yield f"Ошибка API: {response.status_code} - {response.text}"
-            return
+            body = response.text[:300]
+            raise LLMError(f"Ошибка API LM Studio: {response.status_code} — {body}")
+
+        if cancel_flag is not None:
+            def watch():
+                while not watcher_stop.wait(0.2):
+                    if cancel_flag.is_set():
+                        try:
+                            response.close()
+                        except Exception:
+                            pass
+                        return
+            threading.Thread(target=watch, daemon=True, name='llm-cancel-watcher').start()
 
         for line in response.iter_lines():
-            if cancel_flag and cancel_flag.is_set():
+            if cancelled():
                 break
 
             if line:
@@ -206,16 +256,27 @@ def stream_chat_completion(messages, model, cancel_flag=None):
                         continue
 
     except requests.exceptions.ConnectionError:
-        yield "Ошибка: Не удалось подключиться к LM Studio. Проверьте настройки."
+        if not cancelled():
+            raise LLMError('Не удалось подключиться к LM Studio. Проверьте адрес и запуск сервера в настройках.')
     except requests.exceptions.Timeout:
-        yield "Ошибка: Превышено время ожидания ответа от LM Studio."
-    except Exception as e:
-        yield f"Ошибка: {str(e)}"
+        raise LLMError('Превышено время ожидания ответа от LM Studio.')
+    except requests.exceptions.RequestException as e:
+        # Закрытие соединения watcher'ом при отмене тоже даёт ошибку чтения.
+        if not cancelled():
+            raise LLMError(f'Ошибка соединения с LM Studio: {e}')
+    finally:
+        watcher_stop.set()
+        if response is not None:
+            try:
+                response.close()
+            except Exception:
+                pass
 
 
 def generate_chat_title(first_user_message, first_bot_message, model):
     """Генерирует название чата."""
     base_url = get_lm_studio_base_url()
+    connect_timeout, _ = _timeouts()
 
     messages = [
         {
@@ -240,7 +301,7 @@ def generate_chat_title(first_user_message, first_bot_message, model):
                 "max_tokens": 20,
                 "temperature": 0.5,
             },
-            timeout=15
+            timeout=(connect_timeout, 15)
         )
 
         if response.status_code == 200:
@@ -252,6 +313,7 @@ def generate_chat_title(first_user_message, first_bot_message, model):
             if len(title) > 2:
                 return title[:80]
     except Exception as e:
-        print(f"Ошибка генерации названия: {e}")
+        if has_app_context():
+            current_app.logger.warning(f"Ошибка генерации названия: {e}")
 
     return ""

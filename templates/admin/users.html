@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Пользователи — {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="page-container admin-page">
+    <div class="page-header">
+        <a href="{{ url_for('admin.index') }}" class="btn btn-secondary">← Назад</a>
+        <h1>👥 Пользователи</h1>
+    </div>
+
+    <div class="admin-section admin-section-wide">
+        <div class="admin-table-wrapper">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Логин</th>
+                        <th>Отображаемое имя</th>
+                        <th>IP</th>
+                        <th>Лимит токенов/час</th>
+                        <th>Использовано</th>
+                        <th>Дата регистрации</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in users %}
+                    <tr>
+                        <td>
+                            <a href="{{ url_for('profile.view', username=user.username) }}" style="text-decoration: none; color: var(--accent); font-weight: 600;">
+                                {{ user.username }}
+                            </a>
+                            {% if user.is_admin %} 👑{% endif %}
+                        </td>
+                        <td>{{ user.get_display_name() }}</td>
+                        <td>{{ user.last_ip or '—' }}</td>
+                        <td>
+                            <div class="inline-edit">
+                                <input type="number" class="form-input form-input-sm inline-input"
+                                       id="token-limit-{{ user.id }}"
+                                       value="{{ user.token_limit_per_hour }}"
+                                       min="0" max="10000000" style="width: 100px;"
+                                       aria-label="Лимит токенов для {{ user.username }}">
+                                <button class="btn btn-sm btn-secondary"
+                                        onclick="setTokenLimit({{ user.id }})"
+                                        aria-label="Сохранить лимит">
+                                    <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg>
+                                </button>
+                            </div>
+                        </td>
+                        <td>{{ user.tokens_used_this_hour }}</td>
+                        <td>{{ user.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                        <td>
+                            {% if not user.is_admin %}
+                            <a href="{{ url_for('admin.index') }}#ban-form" class="btn btn-sm btn-danger"
+                               data-username="{{ user.username }}"
+                               onclick="sessionStorage.setItem('prefillBanUsername', this.dataset.username)">
+                                Бан
+                            </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% if not users %}
+                    <tr><td colspan="7" class="empty-row">Пользователей пока нет</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setTokenLimit(userId) {
+    const input = document.getElementById(`token-limit-${userId}`);
+    const limit = parseInt(input.value);
+
+    fetch(`/admin/user/${userId}/token_limit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token_limit: limit })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            input.style.borderColor = 'var(--ctp-green)';
+            showToast('Лимит обновлён', 'success');
+            setTimeout(() => input.style.borderColor = '', 1500);
+        } else if (data.error) {
+            showToast(data.error, 'error');
+        }
+    });
+}
+</script>
+{% endblock %}

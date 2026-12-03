@@ -60,7 +60,7 @@
                 {% endif %}
                 <div class="profile-char-info">
                     <div class="profile-char-name">{% if char.is_private %}👻 {% endif %}{{ char.name }}</div>
-                    <div class="profile-char-meta">{{ char.total_chats }} чатов</div>
+                    <div class="profile-char-meta">{{ char_stats[char.id].total_chats }} чатов</div>
                 </div>
             </a>
             {% endfor %}

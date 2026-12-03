@@ -169,13 +169,13 @@ avatarInput.addEventListener('change', function() {
 function showPreview(file) {
     // Проверяем размер
     if (file.size > 10 * 1024 * 1024) {
-        alert('Файл слишком большой! Максимум 10 МБ.');
+        showToast('Файл слишком большой! Максимум 10 МБ.', 'error');
         return;
     }
 
     // Проверяем тип
     if (!file.type.startsWith('image/')) {
-        alert('Пожалуйста, загрузите изображение.');
+        showToast('Пожалуйста, загрузите изображение.', 'error');
         return;
     }
 
@@ -215,7 +215,7 @@ function generateAppearance() {
     {% if editing and character %}
     const characterId = {{ character.id }};
     {% else %}
-    alert('Сначала сохраните персонажа с аватаркой, затем откройте редактирование и сгенерируйте внешность.');
+    showAlert('Сначала сохраните персонажа с аватаркой, затем откройте редактирование и сгенерируйте внешность.');
     return;
     {% endif %}
 
@@ -251,12 +251,12 @@ function generateAppearance() {
                 appearanceField.value = data.appearance;
             }
         } else {
-            alert('Ошибка: ' + (data.error || 'Неизвестная ошибка'));
+            showToast('Ошибка: ' + (data.error || 'Неизвестная ошибка'), 'error', 5000);
         }
     })
     .catch(err => {
         if (err.name !== 'AbortError') {
-            alert('Ошибка генерации: ' + err.message);
+            showToast('Ошибка генерации: ' + err.message, 'error', 5000);
         }
     })
     .finally(() => {

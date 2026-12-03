@@ -1,13 +1,10 @@
-import os
-import zipfile
 import json
-import shutil
+import os
 import tempfile
+import zipfile
 from datetime import datetime
-from models import (
-    db, User, SiteSettings, Character, Chat, Message,
-    Ban, ActivityLog
-)
+
+from models import ActivityLog, Ban, Character, Chat, Message, SiteSettings, User, db
 
 
 def create_backup(upload_folder, db_path):
@@ -53,10 +50,21 @@ def create_backup(upload_folder, db_path):
 
 def restore_backup(zip_path, upload_folder):
     """
-    Восстанавливает из ZIP-бэкапа.
-    - Данные БД перезаписываются
-    - Картинки: если файл изменён — перезаписывается, если уже есть такой же — пропускается
-    - Новые картинки добавляются
+    Восстанавливает из ZIP-бэкапа (аудит п. 34).
+
+    Семантика слияния:
+    - пользователи сопоставляются по логину; пароль существующего
+      пользователя НЕ меняется, новые добавляются с хешем из бэкапа;
+    - персонажи сопоставляются по (создатель, имя), чаты — по
+      (пользователь, персонаж, дата создания), сообщения — по
+      (чат, роль, дата, текст); id из бэкапа отображаются в локальные,
+      поэтому конфликты id не затирают чужие данные;
+    - записи с нерешаемыми ссылками пропускаются и считаются в stats.
+
+    Атомарность: все изменения БД коммитятся один раз в конце; при
+    ошибке — полный откат. Картинки извлекаются только после успешного
+    коммита БД.
+
     Возвращает (success: bool, message: str, stats: dict)
     """
     stats = {
@@ -65,9 +73,11 @@ def restore_backup(zip_path, upload_folder):
         'chats_restored': 0,
         'messages_restored': 0,
         'bans_restored': 0,
+        'skipped_invalid': 0,
         'images_added': 0,
         'images_updated': 0,
         'images_skipped': 0,
+        'images_failed': 0,
     }
 
     try:
@@ -79,71 +89,74 @@ def restore_backup(zip_path, upload_folder):
             json_str = zf.read('backup.json').decode('utf-8')
             data = json.loads(json_str)
 
-            if data.get('version') != 1:
-                return False, f'Неподдерживаемая версия бэкапа: {data.get("version")}', stats
+            if not isinstance(data, dict) or data.get('version') != 1:
+                version = data.get('version') if isinstance(data, dict) else None
+                return False, f'Неподдерживаемая версия бэкапа: {version}', stats
 
-            # === Восстанавливаем настройки сайта ===
+            for section in ('users', 'characters', 'chats', 'messages', 'bans'):
+                value = data.get(section, [])
+                if not isinstance(value, list) or any(not isinstance(x, dict) for x in value):
+                    return False, f'Повреждённый бэкап: секция {section} должна быть списком объектов', stats
+
+            # === Одна транзакция на все данные (только flush до конца) ===
             restore_site_settings(data.get('site_settings', {}))
 
-            # === Восстанавливаем пользователей ===
-            stats['users_restored'] = restore_users(data.get('users', []))
-
-            # === Восстанавливаем персонажей ===
-            stats['characters_restored'] = restore_characters(data.get('characters', []))
-
-            # === Восстанавливаем чаты ===
-            stats['chats_restored'] = restore_chats(data.get('chats', []))
-
-            # === Восстанавливаем сообщения ===
-            stats['messages_restored'] = restore_messages(data.get('messages', []))
-
-            # === Восстанавливаем баны ===
-            stats['bans_restored'] = restore_bans(data.get('bans', []))
-
-            # === Восстанавливаем картинки ===
-            os.makedirs(upload_folder, exist_ok=True)
-
-            for name in zf.namelist():
-                if name.startswith('uploads/') and not name.endswith('/'):
-                    filename = os.path.basename(name)
-                    if not filename:
-                        continue
-
-                    dest_path = os.path.join(upload_folder, filename)
-                    file_data = zf.read(name)
-
-                    if os.path.exists(dest_path):
-                        # Сравниваем размер файла
-                        existing_size = os.path.getsize(dest_path)
-                        new_size = len(file_data)
-
-                        if existing_size == new_size:
-                            # Дополнительно сравниваем содержимое
-                            with open(dest_path, 'rb') as f:
-                                existing_data = f.read()
-                            if existing_data == file_data:
-                                stats['images_skipped'] += 1
-                                continue
-
-                        # Файл изменён — перезаписываем
-                        with open(dest_path, 'wb') as f:
-                            f.write(file_data)
-                        stats['images_updated'] += 1
-                    else:
-                        # Новый файл
-                        with open(dest_path, 'wb') as f:
-                            f.write(file_data)
-                        stats['images_added'] += 1
+            user_map = restore_users(data.get('users', []), stats)
+            char_map = restore_characters(data.get('characters', []), user_map, stats)
+            chat_map = restore_chats(data.get('chats', []), user_map, char_map, stats)
+            restore_messages(data.get('messages', []), chat_map, stats)
+            restore_bans(data.get('bans', []), user_map, stats)
 
         db.session.commit()
-        return True, 'Бэкап успешно восстановлен', stats
-
+    except zipfile.BadZipFile:
+        db.session.rollback()
+        return False, 'Архив повреждён или не является ZIP-файлом', stats
     except json.JSONDecodeError as e:
         db.session.rollback()
         return False, f'Ошибка парсинга JSON: {str(e)}', stats
     except Exception as e:
         db.session.rollback()
         return False, f'Ошибка восстановления: {str(e)}', stats
+
+    # === Картинки — только после успешного коммита БД ===
+    try:
+        os.makedirs(upload_folder, exist_ok=True)
+        with zipfile.ZipFile(zip_path, 'r') as zf:
+            for name in zf.namelist():
+                if name.startswith('uploads/') and not name.endswith('/'):
+                    # basename защищает от выхода за пределы uploads (zip-slip)
+                    filename = os.path.basename(name)
+                    if not filename:
+                        continue
+
+                    dest_path = os.path.join(upload_folder, filename)
+                    try:
+                        file_data = zf.read(name)
+
+                        if os.path.exists(dest_path):
+                            with open(dest_path, 'rb') as f:
+                                existing_data = f.read()
+                            if existing_data == file_data:
+                                stats['images_skipped'] += 1
+                                continue
+                            with open(dest_path, 'wb') as f:
+                                f.write(file_data)
+                            stats['images_updated'] += 1
+                        else:
+                            with open(dest_path, 'wb') as f:
+                                f.write(file_data)
+                            stats['images_added'] += 1
+                    except Exception:
+                        stats['images_failed'] += 1
+    except Exception as e:
+        return True, f'Данные восстановлены, но картинки не извлечены: {e}', stats
+
+    message = 'Бэкап успешно восстановлен'
+    if stats['skipped_invalid']:
+        message += f' (пропущено записей с битыми ссылками: {stats["skipped_invalid"]})'
+    if stats['images_failed']:
+        message += f' (не извлечено картинок: {stats["images_failed"]})'
+    return True, message, stats
 
 
 # ============================================================
@@ -161,6 +174,8 @@ def export_site_settings():
         'vision_enabled': s.vision_enabled,
         'global_system_prompt': s.global_system_prompt,
         'default_token_limit': s.default_token_limit,
+        'context_size': s.context_size,
+        'max_response_tokens': s.max_response_tokens,
     }
 
 
@@ -227,6 +242,7 @@ def export_messages():
             'content': m.content,
             'rating': m.rating,
             'is_cancelled': m.is_cancelled,
+            'is_greeting': m.is_greeting,
             'created_at': m.created_at.isoformat() if m.created_at else None,
         })
     return messages
@@ -250,15 +266,15 @@ def export_bans():
 
 def export_logs():
     logs = []
-    for l in ActivityLog.query.order_by(ActivityLog.created_at.desc()).limit(1000).all():
+    for entry in ActivityLog.query.order_by(ActivityLog.created_at.desc()).limit(1000).all():
         logs.append({
-            'id': l.id,
-            'level': l.level,
-            'category': l.category,
-            'message': l.message,
-            'user_id': l.user_id,
-            'ip_address': l.ip_address,
-            'created_at': l.created_at.isoformat() if l.created_at else None,
+            'id': entry.id,
+            'level': entry.level,
+            'category': entry.category,
+            'message': entry.message,
+            'user_id': entry.user_id,
+            'ip_address': entry.ip_address,
+            'created_at': entry.created_at.isoformat() if entry.created_at else None,
         })
     return logs
 
@@ -278,9 +294,12 @@ def parse_datetime(dt_str):
 
 
 def restore_site_settings(data):
-    if not data:
+    if not data or not isinstance(data, dict):
         return
-    s = SiteSettings.get_settings()
+    s = SiteSettings.query.first()
+    if not s:
+        s = SiteSettings()
+        db.session.add(s)
     s.site_name = data.get('site_name', s.site_name)
     s.lm_studio_host = data.get('lm_studio_host', s.lm_studio_host)
     s.lm_studio_port = data.get('lm_studio_port', s.lm_studio_port)
@@ -289,15 +308,24 @@ def restore_site_settings(data):
     s.vision_enabled = data.get('vision_enabled', s.vision_enabled)
     s.global_system_prompt = data.get('global_system_prompt', s.global_system_prompt)
     s.default_token_limit = data.get('default_token_limit', s.default_token_limit)
+    if data.get('context_size'):
+        s.context_size = data['context_size']
+    if data.get('max_response_tokens'):
+        s.max_response_tokens = data['max_response_tokens']
     db.session.flush()
 
 
-def restore_users(users_data):
-    count = 0
+def restore_users(users_data, stats):
+    """Сопоставление по логину; возвращает карту id бэкапа → локальный id."""
+    user_map = {}
     for u_data in users_data:
-        existing = User.query.filter_by(username=u_data['username']).first()
+        username = u_data.get('username')
+        if not username:
+            stats['skipped_invalid'] += 1
+            continue
+        existing = User.query.filter_by(username=username).first()
         if existing:
-            # Обновляем существующего (кроме пароля если уже есть)
+            # Обновляем существующего; пароль НЕ трогаем.
             existing.display_name = u_data.get('display_name', existing.display_name)
             existing.show_name_to_ai = u_data.get('show_name_to_ai', existing.show_name_to_ai)
             existing.personalization = u_data.get('personalization', existing.personalization)
@@ -305,9 +333,13 @@ def restore_users(users_data):
             existing.theme = u_data.get('theme', existing.theme)
             existing.token_limit_per_hour = u_data.get('token_limit_per_hour', existing.token_limit_per_hour)
             existing.is_admin = u_data.get('is_admin', existing.is_admin)
+            user_map[u_data.get('id')] = existing.id
         else:
+            if not u_data.get('password_hash'):
+                stats['skipped_invalid'] += 1
+                continue
             user = User(
-                username=u_data['username'],
+                username=username,
                 password_hash=u_data['password_hash'],
                 display_name=u_data.get('display_name', ''),
                 show_name_to_ai=u_data.get('show_name_to_ai', True),
@@ -320,99 +352,144 @@ def restore_users(users_data):
                 created_at=parse_datetime(u_data.get('created_at')) or datetime.utcnow(),
             )
             db.session.add(user)
-            count += 1
+            db.session.flush()
+            user_map[u_data.get('id')] = user.id
+            stats['users_restored'] += 1
 
     db.session.flush()
-    return count
+    return user_map
 
 
-def restore_characters(chars_data):
-    count = 0
+def restore_characters(chars_data, user_map, stats):
+    """Сопоставление по (создатель, имя); возвращает карту id."""
+    char_map = {}
     for c_data in chars_data:
-        # Проверяем по id и имени
-        existing = Character.query.get(c_data['id'])
+        name = c_data.get('name')
+        creator_local = user_map.get(c_data.get('creator_id'))
+        if not name or creator_local is None:
+            stats['skipped_invalid'] += 1
+            continue
+
+        existing = Character.query.filter_by(creator_id=creator_local, name=name).first()
         if existing:
-            existing.name = c_data.get('name', existing.name)
             existing.avatar_filename = c_data.get('avatar_filename', existing.avatar_filename)
             existing.first_message = c_data.get('first_message', existing.first_message)
             existing.behavior = c_data.get('behavior', existing.behavior)
             existing.appearance = c_data.get('appearance', existing.appearance)
             existing.is_private = c_data.get('is_private', existing.is_private)
+            char_map[c_data.get('id')] = existing.id
         else:
             char = Character(
-                name=c_data['name'],
+                name=name,
                 avatar_filename=c_data.get('avatar_filename', ''),
                 first_message=c_data.get('first_message', ''),
                 behavior=c_data.get('behavior', ''),
                 appearance=c_data.get('appearance', ''),
                 is_private=c_data.get('is_private', False),
-                creator_id=c_data.get('creator_id', 1),
+                creator_id=creator_local,
                 created_at=parse_datetime(c_data.get('created_at')) or datetime.utcnow(),
             )
             db.session.add(char)
-            count += 1
+            db.session.flush()
+            char_map[c_data.get('id')] = char.id
+            stats['characters_restored'] += 1
 
     db.session.flush()
-    return count
+    return char_map
 
 
-def restore_chats(chats_data):
-    count = 0
+def restore_chats(chats_data, user_map, char_map, stats):
+    """Сопоставление по (пользователь, персонаж, дата создания); карта id."""
+    chat_map = {}
     for ch_data in chats_data:
-        existing = Chat.query.get(ch_data['id'])
+        user_local = user_map.get(ch_data.get('user_id'))
+        char_local = char_map.get(ch_data.get('character_id'))
+        if user_local is None or char_local is None:
+            stats['skipped_invalid'] += 1
+            continue
+
+        created = parse_datetime(ch_data.get('created_at'))
+        query = Chat.query.filter_by(user_id=user_local, character_id=char_local)
+        if created:
+            existing = query.filter_by(created_at=created).first()
+        else:
+            existing = query.filter_by(title=ch_data.get('title', '')).first()
+
         if existing:
             existing.title = ch_data.get('title', existing.title)
+            chat_map[ch_data.get('id')] = existing.id
         else:
             chat = Chat(
                 title=ch_data.get('title', ''),
-                user_id=ch_data.get('user_id', 1),
-                character_id=ch_data.get('character_id', 1),
-                created_at=parse_datetime(ch_data.get('created_at')) or datetime.utcnow(),
+                user_id=user_local,
+                character_id=char_local,
+                created_at=created or datetime.utcnow(),
                 updated_at=parse_datetime(ch_data.get('updated_at')) or datetime.utcnow(),
             )
             db.session.add(chat)
-            count += 1
+            db.session.flush()
+            chat_map[ch_data.get('id')] = chat.id
+            stats['chats_restored'] += 1
 
     db.session.flush()
-    return count
+    return chat_map
 
 
-def restore_messages(messages_data):
-    count = 0
+def restore_messages(messages_data, chat_map, stats):
+    """Дедупликация по (чат, роль, дата, текст)."""
     for m_data in messages_data:
-        existing = Message.query.get(m_data['id'])
-        if not existing:
-            msg = Message(
-                chat_id=m_data.get('chat_id', 1),
-                role=m_data.get('role', 'user'),
-                content=m_data.get('content', ''),
-                rating=m_data.get('rating', 0),
-                is_cancelled=m_data.get('is_cancelled', False),
-                created_at=parse_datetime(m_data.get('created_at')) or datetime.utcnow(),
-            )
-            db.session.add(msg)
-            count += 1
+        chat_local = chat_map.get(m_data.get('chat_id'))
+        content = m_data.get('content')
+        if chat_local is None or not content or m_data.get('role') not in ('user', 'assistant', 'system'):
+            stats['skipped_invalid'] += 1
+            continue
+
+        created = parse_datetime(m_data.get('created_at')) or datetime.utcnow()
+        existing = Message.query.filter_by(
+            chat_id=chat_local, role=m_data['role'], created_at=created, content=content).first()
+        if existing:
+            continue
+
+        db.session.add(Message(
+            chat_id=chat_local,
+            role=m_data['role'],
+            content=content,
+            rating=m_data.get('rating', 0),
+            is_cancelled=m_data.get('is_cancelled', False),
+            is_greeting=m_data.get('is_greeting', False),
+            created_at=created,
+        ))
+        stats['messages_restored'] += 1
 
     db.session.flush()
-    return count
 
 
-def restore_bans(bans_data):
-    count = 0
+def restore_bans(bans_data, user_map, stats):
     for b_data in bans_data:
-        existing = Ban.query.get(b_data['id'])
-        if not existing:
-            ban = Ban(
-                user_id=b_data.get('user_id'),
-                banned_ip=b_data.get('banned_ip', ''),
-                reason=b_data.get('reason', ''),
-                is_permanent=b_data.get('is_permanent', False),
-                expires_at=parse_datetime(b_data.get('expires_at')),
-                created_at=parse_datetime(b_data.get('created_at')) or datetime.utcnow(),
-                banned_by=b_data.get('banned_by'),
-            )
-            db.session.add(ban)
-            count += 1
+        user_local = user_map.get(b_data.get('user_id')) if b_data.get('user_id') is not None else None
+        if b_data.get('user_id') is not None and user_local is None:
+            stats['skipped_invalid'] += 1
+            continue
+        banned_ip = b_data.get('banned_ip', '')
+        if user_local is None and not banned_ip:
+            stats['skipped_invalid'] += 1
+            continue
+
+        created = parse_datetime(b_data.get('created_at')) or datetime.utcnow()
+        existing = Ban.query.filter_by(
+            user_id=user_local, banned_ip=banned_ip, created_at=created).first()
+        if existing:
+            continue
+
+        db.session.add(Ban(
+            user_id=user_local,
+            banned_ip=banned_ip,
+            reason=b_data.get('reason', ''),
+            is_permanent=b_data.get('is_permanent', False),
+            expires_at=parse_datetime(b_data.get('expires_at')),
+            created_at=created,
+            banned_by=user_map.get(b_data.get('banned_by')),
+        ))
+        stats['bans_restored'] += 1
 
     db.session.flush()
-    return count

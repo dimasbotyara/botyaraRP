@@ -8,26 +8,31 @@
         <h1>📋 Логи активности</h1>
     </div>
 
-    <!-- Фильтры -->
+    <!-- Фильтры и поиск -->
     <div class="logs-toolbar">
-        <select class="form-input form-input-sm" style="width: auto;" onchange="filterLogs('category', this.value)">
+        <select class="form-input form-input-sm" style="width: auto;" onchange="filterLogs('category', this.value)" aria-label="Категория">
             <option value="" {{ 'selected' if not current_category }}>Все категории</option>
             {% for cat in categories %}
             <option value="{{ cat }}" {{ 'selected' if current_category == cat }}>{{ cat }}</option>
             {% endfor %}
         </select>
 
-        <select class="form-input form-input-sm" style="width: auto;" onchange="filterLogs('level', this.value)">
+        <select class="form-input form-input-sm" style="width: auto;" onchange="filterLogs('level', this.value)" aria-label="Уровень">
             <option value="" {{ 'selected' if not current_level }}>Все уровни</option>
             {% for lvl in levels %}
             <option value="{{ lvl }}" {{ 'selected' if current_level == lvl }}>{{ lvl }}</option>
             {% endfor %}
         </select>
 
+        <input type="text" class="form-input form-input-sm" id="logs-search" style="width: 220px;"
+               placeholder="Поиск по тексту..." value="{{ current_search }}"
+               onkeydown="if(event.key==='Enter')filterLogs('q', this.value)" aria-label="Поиск по логам">
+        <button class="btn btn-sm btn-secondary" onclick="filterLogs('q', document.getElementById('logs-search').value)">Найти</button>
+
         <button class="btn btn-sm btn-danger" onclick="clearLogs()">Очистить логи</button>
 
         <span class="text-muted" style="font-size: 0.82rem; margin-left: auto;">
-            Показано: {{ logs|length }} записей
+            Всего: {{ pagination.total }} записей
         </span>
     </div>
 
@@ -51,10 +56,23 @@
             {% endfor %}
         {% else %}
             <div style="text-align: center; padding: 2rem; color: var(--text-dim);">
-                Логов пока нет
+                Логов не найдено
             </div>
         {% endif %}
     </div>
+
+    <!-- Пагинация (аудит п. 48): фильтры и поиск сохраняются в ссылках -->
+    {% if pagination.pages > 1 %}
+    <div class="logs-pagination">
+        {% if pagination.has_prev %}
+        <a class="btn btn-sm btn-secondary" href="{{ url_for('admin.logs', page=pagination.prev_num, category=current_category, level=current_level, q=current_search) }}">← Назад</a>
+        {% endif %}
+        <span class="text-muted">Страница {{ pagination.page }} из {{ pagination.pages }}</span>
+        {% if pagination.has_next %}
+        <a class="btn btn-sm btn-secondary" href="{{ url_for('admin.logs', page=pagination.next_num, category=current_category, level=current_level, q=current_search) }}">Вперёд →</a>
+        {% endif %}
+    </div>
+    {% endif %}
 </div>
 {% endblock %}
 
@@ -67,14 +85,18 @@ function filterLogs(param, value) {
     } else {
         url.searchParams.delete(param);
     }
+    // Смена фильтра/поиска возвращает на первую страницу
+    url.searchParams.delete('page');
     window.location.href = url.toString();
 }
 
 function clearLogs() {
-    if (!confirm('Очистить все логи?')) return;
-    fetch('/admin/logs/clear', { method: 'POST' })
-        .then(r => r.json())
-        .then(d => { if (d.success) location.reload(); });
+    showConfirm('Очистить все логи?', { danger: true, confirmText: 'Очистить' }).then(ok => {
+        if (!ok) return;
+        fetch('/admin/logs/clear', { method: 'POST' })
+            .then(r => r.json())
+            .then(d => { if (d.success) location.reload(); });
+    });
 }
 </script>
 {% endblock %}

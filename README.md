@@ -29,23 +29,47 @@ Captured with Playwright and Chromium on an isolated test instance with demo cha
    pip install -r requirements.txt
    ```
 
-3. Set a random session secret and start the app:
+3. Copy `.env.example` to `.env` and set `SECRET_KEY` to a random value:
 
    ```bash
-   export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
-   python app.py
+   cp .env.example .env
+   python -c "import secrets; print(secrets.token_hex(32))"  # paste into SECRET_KEY
    ```
 
-   On Windows, set `SECRET_KEY` using your shell's syntax. Keep the same secret across restarts to preserve sessions.
-4. Open `http://127.0.0.1:5100`, register and configure the LM Studio address and model in the admin panel. The default server-side address is `127.0.0.1:1234`.
+   Without `SECRET_KEY` the app generates a temporary random key at startup and sessions reset on every restart. There is no hardcoded fallback secret.
+4. Start the app:
 
-The SQLite database is created at `instance/app.db` and uploads are stored in `static/uploads/`; neither is tracked by Git. The first person to register the username `dimasbotyara` receives administrator privileges. For local experiments register it yourself, and replace this mechanism before deploying.
+   ```bash
+   python serve.py   # production: waitress, one process, no debug
+   # or
+   python app.py     # development entry point (debug only with FLASK_DEBUG=1)
+   ```
 
-> **Warning:** the current entry point enables Flask debug and listens on all interfaces; the fallback secret is insecure. Do not expose the application to the internet without addressing its security issues. See the [audit](docs/AUDIT.md) (in Russian) for remaining findings and priorities.
+   By default the app listens on `127.0.0.1:5100`. `HOST`, `PORT`, `THREADS` and other options are documented in `.env.example`.
+5. Open `http://127.0.0.1:5100`, register, then grant yourself admin rights **from the server console** (registration never grants admin):
+
+   ```bash
+   flask --app app make-admin <your-username>
+   ```
+
+   Configure the LM Studio address, model, context size and response reserve in the admin panel. The default server-side address is `127.0.0.1:1234`.
+
+The SQLite database is created at `instance/app.db` and uploads are stored in `static/uploads/`; neither is tracked by Git. New columns added by updates are applied automatically at startup (a lightweight schema upgrade); full Alembic migrations are still on the roadmap.
+
+### Deployment notes
+
+- **Run a single process.** The generation queue and the login rate limiter live in process memory; multiple workers would break shared concurrency and cancellation. Scale with `THREADS`, not with more processes. An external queue is a separate roadmap item.
+- `/healthz` returns `{"status": "ok"}` for health checks.
+- All state-changing requests (including JSON/fetch) require a CSRF token; the frontend sends it automatically via the `X-CSRFToken` header.
+- **IP bans affect everyone behind that IP** (shared NAT/proxy). Prefer username bans when possible. Banned users cannot create or modify characters, chats and messages.
+- Passwords must be at least 8 characters; login attempts are rate-limited per IP+username; logout is POST-only.
+- Backups merge by natural keys (username, creator+name, …), never overwrite existing passwords, skip records with broken references, and commit atomically. The restore upload size is limited by `MAX_CONTENT_LENGTH_MB`.
 
 ## Tests
 
-Run backend regression tests with `python -m unittest discover -s tests -v`. They use temporary databases and a stubbed model, not a real LM Studio server.
+Run backend regression tests with `python -m unittest discover -s tests -v`. They use temporary databases and a stubbed model, not a real LM Studio server. The markdown renderer's XSS tests run on Node (`node tests/test_markdown.js`) and are also invoked by the unittest suite when Node is available.
+
+For a manual end-to-end check without a real model, start the stub `python tests/fake_lm_studio.py 12345` and point the admin settings at `127.0.0.1:12345`.
 
 ## Icons
 

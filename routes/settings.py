@@ -1,5 +1,6 @@
-from flask import Blueprint, render_template, request, jsonify
-from flask_login import login_required, current_user
+from flask import Blueprint, jsonify, render_template, request
+from flask_login import current_user, login_required
+
 from models import db
 
 settings_bp = Blueprint('settings', __name__, url_prefix='/settings')
@@ -35,7 +36,7 @@ def index():
 @login_required
 def update():
     """AJAX автосохранение настроек."""
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
 
     field = data.get('field')
     value = data.get('value')

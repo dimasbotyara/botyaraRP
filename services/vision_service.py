@@ -1,6 +1,8 @@
-import requests
 import base64
 import os
+
+import requests
+
 from models import SiteSettings
 
 

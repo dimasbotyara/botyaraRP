@@ -1,9 +1,14 @@
+import logging
 from datetime import datetime, timedelta
-from flask_sqlalchemy import SQLAlchemy
+
+from flask import current_app, g, has_app_context
 from flask_login import UserMixin
-from werkzeug.security import generate_password_hash, check_password_hash
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import func
+from werkzeug.security import check_password_hash, generate_password_hash
 
 db = SQLAlchemy()
+logger = logging.getLogger(__name__)
 
 
 class SiteSettings(db.Model):
@@ -17,15 +22,56 @@ class SiteSettings(db.Model):
     vision_enabled = db.Column(db.Boolean, default=False)
     global_system_prompt = db.Column(db.Text, default='Ты — ролплей-персонаж. Отвечай в стиле своего персонажа, будь креативным и интересным.')
     default_token_limit = db.Column(db.Integer, default=32000)
+    # Бюджет контекста модели и резерв под ответ (аудит п. 22)
+    context_size = db.Column(db.Integer, default=8000)
+    max_response_tokens = db.Column(db.Integer, default=2048)
+
+    _CACHE_KEY = 'site_settings_cache'
 
     @staticmethod
     def get_settings():
+        """Настройки сайта, привязанные к текущей сессии БД.
+
+        В рамках одного запроса/контекста объект кешируется в flask.g,
+        чтобы контекстный процессор, роуты и сервисы не делали повторных
+        запросов. Межзапросный кеш снапшота значений — get_cached_values().
+        """
+        if has_app_context():
+            cached = getattr(g, '_site_settings', None)
+            if cached is not None:
+                return cached
         settings = SiteSettings.query.first()
         if not settings:
             settings = SiteSettings()
             db.session.add(settings)
             db.session.commit()
+        if has_app_context():
+            g._site_settings = settings
         return settings
+
+    @staticmethod
+    def get_cached_values():
+        """Снапшот значений настроек с кешем в рамках приложения.
+
+        Используется контекстным процессором, чтобы не ходить в БД на
+        каждом запросе. Инвалидируется при сохранении настроек и
+        восстановлении бэкапа (invalidate_cache).
+        """
+        if not has_app_context():
+            return SiteSettings.get_settings().__dict__
+        cache = current_app.extensions.setdefault(SiteSettings._CACHE_KEY, {})
+        values = cache.get('values')
+        if values is None:
+            s = SiteSettings.get_settings()
+            values = {c.name: getattr(s, c.name) for c in SiteSettings.__table__.columns}
+            cache['values'] = values
+        return values
+
+    @staticmethod
+    def invalidate_cache():
+        if has_app_context():
+            current_app.extensions.pop(SiteSettings._CACHE_KEY, None)
+            g.pop('_site_settings', None)
 
 
 class User(UserMixin, db.Model):
@@ -70,7 +116,7 @@ class User(UserMixin, db.Model):
             db.or_(*conditions),
             db.or_(
                 Ban.expires_at > now,
-                Ban.is_permanent == True
+                Ban.is_permanent == True  # noqa: E712 — выражение SQLAlchemy
             )
         ).first()
         return active_ban
@@ -93,10 +139,9 @@ class User(UserMixin, db.Model):
 
     @property
     def total_messages(self):
-        count = 0
-        for chat in self.chats:
-            count += Message.query.filter_by(chat_id=chat.id, role='user').count()
-        return count
+        return db.session.query(func.count(Message.id)).join(
+            Chat, Message.chat_id == Chat.id
+        ).filter(Chat.user_id == self.id, Message.role == 'user').scalar() or 0
 
     @property
     def total_chats(self):
@@ -166,18 +211,15 @@ class Character(db.Model):
 
     @property
     def total_messages(self):
-        count = 0
-        for chat in self.chats:
-            count += Message.query.filter_by(chat_id=chat.id).count()
-        return count
+        return db.session.query(func.count(Message.id)).join(
+            Chat, Message.chat_id == Chat.id
+        ).filter(Chat.character_id == self.id).scalar() or 0
 
     @property
     def rating(self):
-        total = 0
-        for chat in self.chats:
-            for msg in Message.query.filter_by(chat_id=chat.id, role='assistant').all():
-                total += msg.rating
-        return total
+        return db.session.query(func.coalesce(func.sum(Message.rating), 0)).join(
+            Chat, Message.chat_id == Chat.id
+        ).filter(Chat.character_id == self.id, Message.role == 'assistant').scalar() or 0
 
 
 class Chat(db.Model):
@@ -204,7 +246,59 @@ class Message(db.Model):
     content = db.Column(db.Text, nullable=False)
     rating = db.Column(db.Integer, default=0)  # Для лайков/дизлайков: +1 или -1 или 0
     is_cancelled = db.Column(db.Boolean, default=False)  # Генерация была отменена
+    is_greeting = db.Column(db.Boolean, default=False)  # Приветствие персонажа (аудит п. 24)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+def character_stats_map(character_ids):
+    """Агрегаты персонажей одним набором групповых запросов (аудит п. 45).
+
+    Возвращает {character_id: {'total_chats', 'total_messages', 'rating'}}.
+    """
+    ids = list(character_ids)
+    stats = {cid: {'total_chats': 0, 'total_messages': 0, 'rating': 0} for cid in ids}
+    if not ids:
+        return stats
+
+    for cid, count in db.session.query(Chat.character_id, func.count(Chat.id)).filter(
+            Chat.character_id.in_(ids)).group_by(Chat.character_id):
+        stats[cid]['total_chats'] = count
+
+    for cid, count in db.session.query(Chat.character_id, func.count(Message.id)).join(
+            Message, Message.chat_id == Chat.id).filter(
+            Chat.character_id.in_(ids)).group_by(Chat.character_id):
+        stats[cid]['total_messages'] = count
+
+    for cid, rating in db.session.query(Chat.character_id, func.coalesce(func.sum(Message.rating), 0)).join(
+            Message, Message.chat_id == Chat.id).filter(
+            Chat.character_id.in_(ids), Message.role == 'assistant').group_by(Chat.character_id):
+        stats[cid]['rating'] = rating or 0
+
+    return stats
+
+
+def user_stats_map(user_ids):
+    """Агрегаты пользователей групповыми запросами (аудит п. 45).
+
+    Возвращает {user_id: {'total_chats', 'total_messages'}};
+    total_messages считает только сообщения пользователя.
+    """
+    ids = list(user_ids)
+    stats = {uid: {'total_chats': 0, 'total_messages': 0} for uid in ids}
+    if not ids:
+        return stats
+
+    for uid, count in db.session.query(Chat.user_id, func.count(Chat.id)).filter(
+            Chat.user_id.in_(ids)).group_by(Chat.user_id):
+        stats[uid]['total_chats'] = count
+
+    for uid, count in db.session.query(Chat.user_id, func.count(Message.id)).join(
+            Message, Message.chat_id == Chat.id).filter(
+            Chat.user_id.in_(ids), Message.role == 'user').group_by(Chat.user_id):
+        stats[uid]['total_messages'] = count
+
+    return stats
+
 
 class ActivityLog(db.Model):
     __tablename__ = 'activity_logs'
@@ -232,3 +326,5 @@ class ActivityLog(db.Model):
             db.session.commit()
         except Exception:
             db.session.rollback()
+            # Сбой записи лога не должен тонуть молча (аудит п. 49).
+            logger.exception('Не удалось записать лог активности: %s', message)

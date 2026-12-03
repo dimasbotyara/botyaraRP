@@ -1,6 +1,7 @@
-from models import ActivityLog, db
-from flask_login import current_user
 from flask import request
+from flask_login import current_user
+
+from models import ActivityLog
 
 
 def log_activity(message, level='info', category='system'):

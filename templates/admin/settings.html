@@ -66,10 +66,22 @@
         </div>
 
         <div class="settings-section">
-            <h2>🔢 Лимиты</h2>
+            <h2>🔢 Лимиты и контекст</h2>
             <div class="form-group">
                 <label for="default_token_limit">Лимит токенов/час по умолчанию для новых пользователей</label>
                 {{ form.default_token_limit(class="form-input", id="default_token_limit") }}
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="context_size">Размер контекста модели (токенов)</label>
+                    {{ form.context_size(class="form-input", id="context_size") }}
+                    <p class="form-hint">Контекстное окно загруженной в LM Studio модели</p>
+                </div>
+                <div class="form-group">
+                    <label for="max_response_tokens">Резерв на ответ модели (токенов)</label>
+                    {{ form.max_response_tokens(class="form-input", id="max_response_tokens") }}
+                    <p class="form-hint">Сколько токенов оставить модели на ответ; история обрезается с учётом резерва</p>
+                </div>
             </div>
         </div>
 
@@ -92,20 +104,33 @@ function refreshModels() {
             const currentRp = rpSelect.value;
             const currentVision = visionSelect.value;
 
-            // Очищаем
-            rpSelect.innerHTML = '<option value="">-- Не выбрана --</option>';
-            visionSelect.innerHTML = '<option value="">-- Не выбрана --</option>';
-
-            models.forEach(m => {
-                rpSelect.innerHTML += `<option value="${m}" ${m === currentRp ? 'selected' : ''}>${m}</option>`;
-                visionSelect.innerHTML += `<option value="${m}" ${m === currentVision ? 'selected' : ''}>${m}</option>`;
-            });
+            function fill(select, current) {
+                select.innerHTML = '<option value="">-- Не выбрана --</option>';
+                models.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m;
+                    opt.textContent = m;
+                    if (m === current) opt.selected = true;
+                    select.appendChild(opt);
+                });
+                // Сохранённое значение не теряем, даже если модель сейчас
+                // недоступна (аудит п. 29).
+                if (current && models.indexOf(current) === -1) {
+                    const opt = document.createElement('option');
+                    opt.value = current;
+                    opt.textContent = current + ' (сохранена, сейчас недоступна)';
+                    opt.selected = true;
+                    select.appendChild(opt);
+                }
+            }
+            fill(rpSelect, currentRp);
+            fill(visionSelect, currentVision);
 
             if (models.length === 0) {
-                alert('Модели не найдены. Проверьте, запущен ли LM Studio и правильные ли Host/Port.');
+                showToast('Модели не найдены. Проверьте, запущен ли LM Studio и правильные ли Host/Port.', 'error', 5000);
             }
         })
-        .catch(() => alert('Не удалось подключиться к LM Studio'));
+        .catch(() => showToast('Не удалось подключиться к LM Studio', 'error'));
 }
 </script>
 {% endblock %}
