@@ -51,6 +51,8 @@ test('остановка генерации сохраняет частичны�
     .toContainText('демо-персонаж', { timeout: 10_000 });
   await stopBtn.click();
   await expect(page.locator('#send-btn')).not.toHaveClass(/stop-btn/, { timeout: 10_000 });
-  // Бейдж прерванного сообщения
-  await expect(page.locator('.message-cancelled-badge').last()).toBeVisible({ timeout: 5000 });
+  // Маркер отмены в тексте и бейдж «прервано» — сразу, без перезагрузки
+  const lastBot = page.locator('#chat-messages .message-bot').last();
+  await expect(lastBot).toContainText('Генерация отменена', { timeout: 5000 });
+  await expect(lastBot.locator('.message-cancelled-badge')).toBeVisible({ timeout: 5000 });
 });

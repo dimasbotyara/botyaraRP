@@ -447,6 +447,16 @@ function startGeneration() {
                     if (cd) cd.id = `msg-content-${d.message_id}`;
                     const tm = sm.querySelector('time.message-time');
                     if (tm && d.created_at) { tm.dataset.utc = d.created_at; tm.textContent = formatMessageTime(d.created_at); }
+                    if (d.cancelled) {
+                        // Явная остановка: бейдж «прервано» сразу, без перезагрузки
+                        const header = sm.querySelector('.message-bot-header');
+                        if (header && !header.querySelector('.message-cancelled-badge')) {
+                            const badge = document.createElement('span');
+                            badge.className = 'message-cancelled-badge';
+                            badge.textContent = 'прервано';
+                            header.appendChild(badge);
+                        }
+                    }
                     sm.removeAttribute('id');
                 }
             }

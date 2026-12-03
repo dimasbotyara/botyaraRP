@@ -88,6 +88,36 @@ class StreamPersistenceTests(AppTestCase):
         self.assertEqual(len(done), 1)
         self.assertIn('created_at', done[0])
         self.assertIn('message_id', done[0])
+        self.assertFalse(done[0]['cancelled'])
+
+    def test_done_event_marks_explicit_cancel(self):
+        """Явная остановка: done несёт cancelled=True — клиент сразу
+        показывает бейдж «прервано» без перезагрузки."""
+        import time
+
+        from services.queue_service import generation_queue
+
+        def cancelling_stream(messages, model, cancel_flag=None, max_tokens=2048):
+            yield 'Часть ответа'
+            # Имитируем POST /chat/cancel во время генерации
+            generation_queue.cancel_by_prefix(f'{self.uid}_{self.chat_id}_')
+            # SQLite-очередь доносит отмену через poller — ждём флаг
+            for _ in range(60):
+                if cancel_flag.is_set():
+                    break
+                time.sleep(0.05)
+            yield 'ещё кусок'
+
+        with patch('routes.chat.stream_chat_completion', cancelling_stream):
+            response = self.client.get(f'/chat/generate/{self.chat_id}', buffered=True)
+        events = sse_events(response)
+        done = [e for e in events if e.get('done')]
+        self.assertEqual(len(done), 1)
+        self.assertTrue(done[0]['cancelled'])
+        with self.app.app_context():
+            msg = Message.query.filter_by(chat_id=self.chat_id, role='assistant').one()
+            self.assertTrue(msg.is_cancelled)
+            self.assertIn('Генерация отменена', msg.content)
 
 
 class ChatCreationTests(AppTestCase):

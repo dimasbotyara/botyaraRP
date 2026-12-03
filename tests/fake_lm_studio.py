@@ -57,7 +57,9 @@ class Handler(BaseHTTPRequestHandler):
                 chunk = {'choices': [{'delta': {'content': REPLY[i:i + 12]}}]}
                 self.wfile.write(f'data: {json.dumps(chunk, ensure_ascii=False)}\n\n'.encode())
                 self.wfile.flush()
-                time.sleep(0.05)
+                # 0.1с на кусок: ответ идёт ~2.5с — удобно проверять
+                # отмену генерации в e2e без гонок с завершением.
+                time.sleep(0.1)
             self.wfile.write(b'data: [DONE]\n\n')
             self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):

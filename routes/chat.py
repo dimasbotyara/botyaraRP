@@ -370,7 +370,10 @@ def generate_stream(chat_id):
 
             info = persist(cancel_flag.is_set())
             if info:
-                yield f"data: {json.dumps({'done': True, **info}, ensure_ascii=False)}\n\n"
+                # cancelled в done: клиент сразу показывает бейдж «прервано»,
+                # не дожидаясь перезагрузки страницы.
+                done_event = {'done': True, 'cancelled': cancel_flag.is_set(), **info}
+                yield f"data: {json.dumps(done_event, ensure_ascii=False)}\n\n"
 
                 # Генерируем название чата если нужно
                 if not cancel_flag.is_set() and (not chat_title or chat_title.startswith('Чат №')):
