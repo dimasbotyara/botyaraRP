@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ profile_user.get_display_name() }} — {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="page-container profile-page">
+
+    <!-- Шапка профиля -->
+    <div class="profile-header">
+        <div class="profile-avatar-large">
+            {{ profile_user.get_display_name()[0].upper() }}
+        </div>
+        <div class="profile-main-info">
+            <div class="profile-display-name">
+                {{ profile_user.get_display_name() }}
+                {% if profile_user.is_admin %}
+                <span class="profile-admin-badge">👑 Админ</span>
+                {% endif %}
+            </div>
+            <div class="profile-username">@{{ profile_user.username }}</div>
+            <div class="profile-joined">На сайте с {{ profile_user.created_at.strftime('%d.%m.%Y') }}</div>
+        </div>
+    </div>
+
+    <!-- Статистика -->
+    <div class="profile-stats-grid">
+        <div class="profile-stat">
+            <span class="profile-stat-value">{{ stats.total_messages }}</span>
+            <span class="profile-stat-label">Сообщений</span>
+        </div>
+        <div class="profile-stat">
+            <span class="profile-stat-value">{{ stats.total_chats }}</span>
+            <span class="profile-stat-label">Чатов</span>
+        </div>
+        <div class="profile-stat">
+            <span class="profile-stat-value">{{ stats.total_characters }}</span>
+            <span class="profile-stat-label">Персонажей</span>
+        </div>
+        <div class="profile-stat">
+            <span class="profile-stat-value">
+                {% if stats.total_rating > 0 %}+{{ stats.total_rating }}
+                {% elif stats.total_rating < 0 %}{{ stats.total_rating }}
+                {% else %}0{% endif %}
+            </span>
+            <span class="profile-stat-label">Рейтинг</span>
+        </div>
+    </div>
+
+    <!-- Персонажи -->
+    {% if characters %}
+    <div class="profile-characters-section">
+        <h2>Персонажи</h2>
+        <div class="profile-characters-grid">
+            {% for char in characters %}
+            <a href="{{ url_for('chat.character_chats', character_id=char.id) }}" class="profile-char-card">
+                {% if char.avatar_filename %}
+                <img src="{{ url_for('static', filename='uploads/' + char.avatar_filename) }}"
+                     alt="" class="profile-char-avatar">
+                {% else %}
+                <div class="profile-char-avatar-placeholder">{{ char.name[0].upper() }}</div>
+                {% endif %}
+                <div class="profile-char-info">
+                    <div class="profile-char-name">{% if char.is_private %}👻 {% endif %}{{ char.name }}</div>
+                    <div class="profile-char-meta">{{ char.total_chats }} чатов</div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}

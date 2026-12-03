@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}{{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="page-header">
+        <h1>Персонажи</h1>
+        <a href="{{ url_for('character.create') }}" class="btn btn-primary">+ Создать персонажа</a>
+    </div>
+
+    <div class="search-bar">
+        <input type="text"
+               id="character-search"
+               class="form-input search-input"
+               placeholder="🔍 Поиск персонажей по имени или описанию..."
+               value="{{ search_query }}"
+               autocomplete="off">
+    </div>
+
+    <div class="characters-grid" id="characters-grid">
+        {% if characters %}
+            {% for char in characters %}
+            <div class="character-card" data-character-id="{{ char.id }}">
+                <a href="{{ url_for('chat.character_chats', character_id=char.id) }}" class="character-card-link">
+                    <div class="character-avatar-wrapper">
+                        {% if char.avatar_filename %}
+                        <img src="{{ url_for('static', filename='uploads/' + char.avatar_filename) }}"
+                             alt="{{ char.name }}"
+                             class="character-avatar"
+                             loading="lazy">
+                        {% else %}
+                        <div class="character-avatar character-avatar-placeholder">
+                            {{ char.name[0].upper() if char.name else '?' }}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="character-info">
+                        <h3 class="character-name">
+                            {% if char.is_private %}👻 {% endif %}{{ char.name }}
+                        </h3>
+
+                        {% if char.appearance %}
+                        <p class="character-appearance">{{ char.appearance[:120] }}{% if char.appearance|length > 120 %}...{% endif %}</p>
+                        {% endif %}
+
+                        <div class="character-meta">
+                            <span class="meta-item" title="Чатов">💬 {{ char.total_chats }}</span>
+                            <span class="meta-item" title="Рейтинг">
+                                {% if char.rating > 0 %}👍 +{{ char.rating }}
+                                {% elif char.rating < 0 %}👎 {{ char.rating }}
+                                {% else %}➖ 0{% endif %}
+                            </span>
+                        </div>
+                    </div>
+                </a>
+
+                {% if char.creator_id == current_user.id or current_user.is_admin %}
+                <div class="character-actions">
+                    {% if char.creator_id == current_user.id %}
+                    <a href="{{ url_for('character.edit', character_id=char.id) }}" class="btn-icon" title="Редактировать">✏️</a>
+                    {% endif %}
+                    <button class="btn-icon btn-danger-icon" title="Удалить" onclick="deleteCharacter({{ char.id }}, '{{ char.name }}')">🗑️</button>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <p>Персонажей пока нет 😢</p>
+                <a href="{{ url_for('character.create') }}" class="btn btn-primary">Создать первого!</a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Динамический поиск
+const searchInput = document.getElementById('character-search');
+let searchTimeout;
+
+searchInput.addEventListener('input', function() {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => {
+        const query = this.value.trim();
+        fetch(`/api/search_characters?q=${encodeURIComponent(query)}`)
+            .then(r => r.json())
+            .then(chars => {
+                const grid = document.getElementById('characters-grid');
+                if (chars.length === 0) {
+                    grid.innerHTML = '<div class="empty-state"><p>Ничего не найдено 🔍</p></div>';
+                    return;
+                }
+                grid.innerHTML = chars.map(c => `
+                    <div class="character-card" data-character-id="${c.id}">
+                        <a href="/chat/character/${c.id}" class="character-card-link">
+                            <div class="character-avatar-wrapper">
+                                ${c.avatar_filename
+                                    ? `<img src="/static/uploads/${c.avatar_filename}" alt="${c.name}" class="character-avatar" loading="lazy">`
+                                    : `<div class="character-avatar character-avatar-placeholder">${c.name[0].toUpperCase()}</div>`
+                                }
+                            </div>
+                            <div class="character-info">
+                                <h3 class="character-name">${c.is_private ? '👻 ' : ''}${escapeHtml(c.name)}</h3>
+                                ${c.appearance ? `<p class="character-appearance">${escapeHtml(c.appearance.substring(0, 120))}${c.appearance.length > 120 ? '...' : ''}</p>` : ''}
+                                <div class="character-meta">
+                                    <span class="meta-item" title="Чатов">💬 ${c.total_chats}</span>
+                                    <span class="meta-item" title="Рейтинг">
+                                        ${c.rating > 0 ? '👍 +' + c.rating : c.rating < 0 ? '👎 ' + c.rating : '➖ 0'}
+                                    </span>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+                `).join('');
+            });
+    }, 300);
+});
+
+function deleteCharacter(id, name) {
+    if (!confirm(`Удалить персонажа "${name}"? Все чаты будут удалены!`)) return;
+
+    fetch(`/character/delete/${id}`, { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                const card = document.querySelector(`[data-character-id="${id}"]`);
+                if (card) card.remove();
+            }
+        });
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+</script>
+{% endblock %}

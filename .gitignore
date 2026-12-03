@@ -1,0 +1,65 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# ===== Виртуальное окружение =====
+.venv/
+venv/
+ENV/
+env/
+
+# ===== Flask / Instance =====
+instance/
+*.db
+*.sqlite
+*.sqlite3
+
+# ===== Загруженные пользователями файлы =====
+static/uploads/
+# если нужно оставить структуру папки, но игнорировать содержимое:
+# static/uploads/*
+# !static/uploads/.gitkeep
+
+# ===== Переменные окружения и секреты =====
+.env
+.env.*
+!.env.example
+config.local.py
+*.secret
+
+# ===== Логи =====
+*.log
+logs/
+
+# ===== Бэкапы (у тебя есть backup_service) =====
+backups/
+*.bak
+*.backup
+
+# ===== Тесты / покрытие =====
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# ===== IDE / редакторы =====
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+
+# ===== Python version (по желанию) =====
+# Если хочешь зафиксировать версию питона для команды — не игнорируй.
+# Если нет — раскомментируй:
+# .python-version

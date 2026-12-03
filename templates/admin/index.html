@@ -1,0 +1,288 @@
+{% extends "base.html" %}
+{% block title %}Админ-панель — {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="page-container admin-page">
+    <h1>👑 Админ-панель</h1>
+
+    <!-- Статистика -->
+    <div class="admin-stats">
+        <div class="stat-card">
+            <span class="stat-value">{{ stats.total_users }}</span>
+            <span class="stat-label">Пользователей</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-value">{{ stats.total_characters }}</span>
+            <span class="stat-label">Персонажей</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-value">{{ stats.total_chats }}</span>
+            <span class="stat-label">Чатов</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-value">{{ stats.total_messages }}</span>
+            <span class="stat-label">Сообщений</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-value">{{ stats.active_bans }}</span>
+            <span class="stat-label">Активных банов</span>
+        </div>
+    </div>
+
+    <div class="admin-grid">
+        <!-- Управление -->
+        <div class="admin-section">
+            <h2>⚙️ Управление</h2>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <a href="{{ url_for('admin.settings') }}" class="btn btn-primary">Настройки сайта</a>
+                <a href="{{ url_for('admin.logs') }}" class="btn btn-secondary">📋 Логи</a>
+                <a href="{{ url_for('admin.backup') }}" class="btn btn-secondary">💾 Бэкап</a>
+            </div>
+        </div>
+
+        <!-- Бан -->
+        <div class="admin-section">
+            <h2>🚫 Забанить пользователя</h2>
+            <form id="ban-form" class="admin-form">
+                <div class="form-group">
+                    <label>Имя пользователя</label>
+                    <input type="text" class="form-input" id="ban-username" placeholder="username">
+                </div>
+                <div class="form-group">
+                    <label>Или IP адрес</label>
+                    <input type="text" class="form-input" id="ban-ip" placeholder="192.168.1.1">
+                </div>
+                <div class="form-group">
+                    <label>Причина</label>
+                    <input type="text" class="form-input" id="ban-reason" placeholder="Причина бана">
+                </div>
+                <div class="form-group">
+                    <label>Длительность</label>
+                    <select class="form-input" id="ban-duration">
+                        <option value="10s">10 секунд 😂</option>
+                        <option value="1m">1 минута</option>
+                        <option value="5m">5 минут</option>
+                        <option value="30m">30 минут</option>
+                        <option value="1h" selected>1 час</option>
+                        <option value="6h">6 часов</option>
+                        <option value="12h">12 часов</option>
+                        <option value="1d">1 день</option>
+                        <option value="3d">3 дня</option>
+                        <option value="7d">7 дней</option>
+                        <option value="30d">30 дней</option>
+                        <option value="permanent">Навсегда ☠️</option>
+                    </select>
+                </div>
+                <button type="button" class="btn btn-danger" onclick="banUser()">Забанить</button>
+            </form>
+        </div>
+
+        <!-- Активные баны -->
+        <div class="admin-section">
+            <h2>🔒 Активные баны</h2>
+            {% if active_bans %}
+            <div class="admin-table-wrapper">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Пользователь</th>
+                            <th>IP</th>
+                            <th>Причина</th>
+                            <th>Осталось</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ban in active_bans %}
+                        <tr>
+                            <td>{{ ban.user.username if ban.user else '—' }}</td>
+                            <td>{{ ban.banned_ip or '—' }}</td>
+                            <td>{{ ban.reason or '—' }}</td>
+                            <td>{{ ban.time_remaining() }}</td>
+                            <td>
+                                <button class="btn btn-sm btn-secondary" onclick="unbanUser({{ ban.id }})">Разбанить</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="text-muted">Нет активных банов 🎉</p>
+            {% endif %}
+        </div>
+
+        <!-- Пользователи -->
+        <div class="admin-section admin-section-wide">
+            <h2>👥 Пользователи</h2>
+            <div class="admin-table-wrapper">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Логин</th>
+                            <th>Отображаемое имя</th>
+                            <th>IP</th>
+                            <th>Лимит токенов/час</th>
+                            <th>Использовано</th>
+                            <th>Дата регистрации</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for user in users %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('profile.view', username=user.username) }}" style="text-decoration: none; color: var(--accent); font-weight: 600;">
+                                    {{ user.username }}
+                                </a>
+                                {% if user.is_admin %} 👑{% endif %}
+                            </td>
+                            <td>{{ user.get_display_name() }}</td>
+                            <td>{{ user.last_ip or '—' }}</td>
+                            <td>
+                                <div class="inline-edit">
+                                    <input type="number" class="form-input form-input-sm inline-input"
+                                           id="token-limit-{{ user.id }}"
+                                           value="{{ user.token_limit_per_hour }}"
+                                           min="0" max="10000000" style="width: 100px;">
+                                    <button class="btn btn-sm btn-secondary"
+                                            onclick="setTokenLimit({{ user.id }})">
+                                        <span class="nf nf-sm">󰆓</span>
+                                    </button>
+                                </div>
+                            </td>
+                            <td>{{ user.tokens_used_this_hour }}</td>
+                            <td>{{ user.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                            <td>
+                                {% if not user.is_admin %}
+                                <button class="btn btn-sm btn-danger"
+                                        onclick="document.getElementById('ban-username').value='{{ user.username }}';">
+                                    Бан
+                                </button>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Персонажи -->
+        <div class="admin-section admin-section-wide">
+            <h2>🎭 Персонажи</h2>
+            <div class="admin-table-wrapper">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Имя</th>
+                            <th>Создатель</th>
+                            <th>Приватный</th>
+                            <th>Чатов</th>
+                            <th>Рейтинг</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for char in characters %}
+                        <tr id="char-row-{{ char.id }}">
+                            <td>{% if char.is_private %}👻 {% endif %}{{ char.name }}</td>
+                            <td>
+                                <a href="{{ url_for('profile.view', username=char.creator.username) }}" style="text-decoration: none; color: var(--accent);">
+                                    @{{ char.creator.username if char.creator else '?' }}
+                                </a>
+                            </td>
+                            <td>{{ '✅' if char.is_private else '❌' }}</td>
+                            <td>{{ char.total_chats }}</td>
+                            <td>{{ char.rating }}</td>
+                            <td>
+                                <button class="btn btn-sm btn-danger"
+                                        onclick="adminDeleteCharacter({{ char.id }}, '{{ char.name }}')">
+                                    <span class="nf nf-sm">󰆴</span> Удалить
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function banUser() {
+    const username = document.getElementById('ban-username').value.trim();
+    const ip = document.getElementById('ban-ip').value.trim();
+    const reason = document.getElementById('ban-reason').value.trim();
+    const duration = document.getElementById('ban-duration').value;
+
+    if (!username && !ip) {
+        showToast('Укажите имя пользователя или IP', 'error');
+        return;
+    }
+
+    fetch('/admin/ban', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, ip_address: ip, reason, duration })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            showToast('Пользователь забанен', 'success');
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showToast('Ошибка: ' + (data.error || 'Неизвестная ошибка'), 'error');
+        }
+    });
+}
+
+function unbanUser(banId) {
+    if (!confirm('Снять бан?')) return;
+    fetch(`/admin/unban/${banId}`, { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                showToast('Бан снят', 'success');
+                setTimeout(() => location.reload(), 1000);
+            }
+        });
+}
+
+function setTokenLimit(userId) {
+    const input = document.getElementById(`token-limit-${userId}`);
+    const limit = parseInt(input.value);
+
+    fetch(`/admin/user/${userId}/token_limit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token_limit: limit })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            input.style.borderColor = 'var(--ctp-green)';
+            showToast('Лимит обновлён', 'success');
+            setTimeout(() => input.style.borderColor = '', 1500);
+        }
+    });
+}
+
+function adminDeleteCharacter(id, name) {
+    if (!confirm(`Удалить персонажа "${name}"? Все чаты будут удалены!`)) return;
+
+    fetch(`/admin/delete_character/${id}`, { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                const row = document.getElementById(`char-row-${id}`);
+                if (row) row.remove();
+                showToast(`Персонаж "${name}" удалён`, 'success');
+            }
+        });
+}
+</script>
+{% endblock %}

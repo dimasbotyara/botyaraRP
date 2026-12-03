@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Логи — {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="page-header">
+        <a href="{{ url_for('admin.index') }}" class="btn btn-secondary">← Назад</a>
+        <h1>📋 Логи активности</h1>
+    </div>
+
+    <!-- Фильтры -->
+    <div class="logs-toolbar">
+        <select class="form-input form-input-sm" style="width: auto;" onchange="filterLogs('category', this.value)">
+            <option value="" {{ 'selected' if not current_category }}>Все категории</option>
+            {% for cat in categories %}
+            <option value="{{ cat }}" {{ 'selected' if current_category == cat }}>{{ cat }}</option>
+            {% endfor %}
+        </select>
+
+        <select class="form-input form-input-sm" style="width: auto;" onchange="filterLogs('level', this.value)">
+            <option value="" {{ 'selected' if not current_level }}>Все уровни</option>
+            {% for lvl in levels %}
+            <option value="{{ lvl }}" {{ 'selected' if current_level == lvl }}>{{ lvl }}</option>
+            {% endfor %}
+        </select>
+
+        <button class="btn btn-sm btn-danger" onclick="clearLogs()">Очистить логи</button>
+
+        <span class="text-muted" style="font-size: 0.82rem; margin-left: auto;">
+            Показано: {{ logs|length }} записей
+        </span>
+    </div>
+
+    <!-- Логи -->
+    <div class="logs-container">
+        {% if logs %}
+            {% for log in logs %}
+            <div class="log-entry">
+                <span class="log-time">{{ log.created_at.strftime('%d.%m %H:%M:%S') }}</span>
+                <span class="log-level log-level-{{ log.level }}">{{ log.level }}</span>
+                <span class="log-message">
+                    {% if log.user %}
+                    <span class="log-user">@{{ log.user.username }}</span>
+                    {% endif %}
+                    {{ log.message }}
+                    {% if log.ip_address %}
+                    <span class="text-muted">({{ log.ip_address }})</span>
+                    {% endif %}
+                </span>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div style="text-align: center; padding: 2rem; color: var(--text-dim);">
+                Логов пока нет
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterLogs(param, value) {
+    const url = new URL(window.location);
+    if (value) {
+        url.searchParams.set(param, value);
+    } else {
+        url.searchParams.delete(param);
+    }
+    window.location.href = url.toString();
+}
+
+function clearLogs() {
+    if (!confirm('Очистить все логи?')) return;
+    fetch('/admin/logs/clear', { method: 'POST' })
+        .then(r => r.json())
+        .then(d => { if (d.success) location.reload(); });
+}
+</script>
+{% endblock %}

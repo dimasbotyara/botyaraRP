@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Настройки — {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="page-container settings-page">
+    <h1>Настройки</h1>
+
+    <!-- Тема -->
+    <div class="settings-section">
+        <h2>Тема оформления</h2>
+        <div class="theme-switcher">
+            <label class="theme-option">
+                <input type="radio" name="theme" value="dark"
+                       {{ 'checked' if current_user.theme == 'dark' }}
+                       onchange="saveSetting('theme', 'dark')">
+                <span class="theme-preview theme-dark-preview">🌙 Тёмная</span>
+            </label>
+            <label class="theme-option">
+                <input type="radio" name="theme" value="light"
+                       {{ 'checked' if current_user.theme == 'light' }}
+                       onchange="saveSetting('theme', 'light')">
+                <span class="theme-preview theme-light-preview">☀️ Светлая</span>
+            </label>
+        </div>
+    </div>
+
+    <!-- Акцентный цвет -->
+    <div class="settings-section">
+        <h2>Акцентный цвет</h2>
+        <div class="color-picker-grid">
+            {% for color in accent_colors %}
+            <label class="color-option">
+                <input type="radio" name="accent_color" value="{{ color.id }}"
+                       {{ 'checked' if current_user.accent_color == color.id }}
+                       onchange="saveSetting('accent_color', '{{ color.id }}')">
+                <span class="color-swatch color-{{ color.id }}" title="{{ color.name }}"></span>
+                <span class="color-name">{{ color.name }}</span>
+            </label>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Отображаемое имя -->
+    <div class="settings-section">
+        <h2>Имя для ИИ</h2>
+        <div class="form-group">
+            <label for="display_name">Отображаемое имя (так ИИ будет обращаться к вам)</label>
+            <input type="text"
+                   id="display_name"
+                   class="form-input"
+                   value="{{ current_user.display_name or current_user.username }}"
+                   placeholder="{{ current_user.username }}"
+                   maxlength="80"
+                   oninput="debounceSave('display_name', this.value)">
+        </div>
+
+        <div class="form-group">
+            <label class="toggle-label">
+                <input type="checkbox"
+                       id="show_name_to_ai"
+                       class="toggle-input"
+                       {{ 'checked' if current_user.show_name_to_ai }}
+                       onchange="saveSetting('show_name_to_ai', this.checked)">
+                <span class="toggle-switch"></span>
+                <span>ИИ видит моё имя</span>
+            </label>
+            <p class="form-hint">Если выключено, ИИ не будет знать ваше имя и будет общаться обезличенно</p>
+        </div>
+    </div>
+
+    <!-- Персонализация -->
+    <div class="settings-section">
+        <h2>Персонализация</h2>
+        <div class="form-group">
+            <label for="personalization">Инструкции для ИИ по стилю общения</label>
+            <textarea id="personalization"
+                      class="form-input form-textarea"
+                      rows="4"
+                      maxlength="5000"
+                      placeholder="Например: используй эмодзи, пиши кратко, обращайся на ты..."
+                      oninput="debounceSave('personalization', this.value)">{{ current_user.personalization or '' }}</textarea>
+            <p class="form-hint">Глобальный промпт и промпт персонажа имеют приоритет над этими настройками</p>
+        </div>
+    </div>
+
+    <!-- Информация об аккаунте -->
+    <div class="settings-section">
+        <h2>Аккаунт</h2>
+        <div class="account-info">
+            <div class="info-row">
+                <span class="info-label">Логин:</span>
+                <span class="info-value">{{ current_user.username }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Зарегистрирован:</span>
+                <span class="info-value">{{ current_user.created_at.strftime('%d.%m.%Y %H:%M') }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Лимит токенов/час:</span>
+                <span class="info-value">{{ current_user.token_limit_per_hour }} (использовано: {{ current_user.tokens_used_this_hour }})</span>
+            </div>
+            {% if current_user.is_admin %}
+            <div class="info-row">
+                <span class="info-label">Роль:</span>
+                <span class="info-value">👑 Администратор</span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let saveTimeouts = {};
+
+function saveSetting(field, value) {
+    fetch('/settings/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ field, value })
+    }).then(r => r.json()).then(data => {
+        if (data.success) {
+            if (field === 'theme') {
+                document.documentElement.setAttribute('data-theme', value);
+            }
+            if (field === 'accent_color') {
+                document.documentElement.style.setProperty('--accent', `var(--ctp-${value})`);
+                document.documentElement.style.setProperty('--accent-rgb', `var(--ctp-${value}-rgb)`);
+            }
+        }
+    });
+}
+
+function debounceSave(field, value) {
+    if (saveTimeouts[field]) clearTimeout(saveTimeouts[field]);
+    saveTimeouts[field] = setTimeout(() => saveSetting(field, value), 500);
+}
+</script>
+{% endblock %}

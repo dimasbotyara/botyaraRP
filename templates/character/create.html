@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Редактирование' if editing else 'Создание' }} персонажа — {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="page-header">
+        <a href="{{ url_for('main.index') }}" class="btn btn-secondary">← Назад</a>
+        <h1>{{ 'Редактирование' if editing else 'Создание' }} персонажа</h1>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" class="character-form" id="character-form">
+        {{ form.hidden_tag() }}
+
+        <div class="form-layout">
+            <!-- Левая колонка: аватарка -->
+            <div class="form-column-avatar">
+                <div class="avatar-upload-area" id="avatar-upload-area">
+                    {% if editing and character and character.avatar_filename %}
+                    <img src="{{ url_for('static', filename='uploads/' + character.avatar_filename) }}"
+                         alt="Аватар"
+                         class="avatar-preview"
+                         id="avatar-preview">
+                    {% else %}
+                    <div class="avatar-preview avatar-placeholder" id="avatar-preview">
+                        <span>📷</span>
+                        <span class="avatar-hint">Нажмите или перетащите</span>
+                    </div>
+                    {% endif %}
+                    {{ form.avatar(class="avatar-file-input", id="avatar-input", accept="image/*") }}
+                </div>
+                {% for error in form.avatar.errors %}
+                    <span class="form-error">{{ error }}</span>
+                {% endfor %}
+
+                <!-- Кнопка генерации внешности — ТОЛЬКО если vision включён и модель выбрана -->
+                {% if settings.vision_enabled and settings.vision_model %}
+                <div class="vision-section" id="vision-section">
+                    <button type="button"
+                            class="btn btn-secondary btn-full"
+                            id="generate-appearance-btn"
+                            onclick="generateAppearance()"
+                            {% if not (editing and character and character.avatar_filename) %}
+                            disabled
+                            title="Сначала загрузите аватарку"
+                            {% endif %}>
+                        🔮 Сгенерировать внешность
+                    </button>
+                    <p class="form-hint" style="margin-top: 0.3rem; text-align: center;">
+                        {% if editing and character and character.avatar_filename %}
+                        Vision модель опишет внешность по аватарке
+                        {% else %}
+                        Загрузите аватарку, чтобы сгенерировать внешность
+                        {% endif %}
+                    </p>
+                    <div class="vision-loading" id="vision-loading" style="display: none;">
+                        <div class="spinner"></div>
+                        <span>Генерация внешности...</span>
+                        <button type="button" class="btn btn-sm btn-danger" onclick="cancelAppearanceGeneration()">
+                            Отмена
+                        </button>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Правая колонка: поля -->
+            <div class="form-column-fields">
+                <div class="form-group">
+                    <label for="name">Имя персонажа *</label>
+                    {{ form.name(class="form-input", id="name", placeholder="Введите имя персонажа") }}
+                    {% for error in form.name.errors %}
+                        <span class="form-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+
+                <div class="form-group">
+                    <label for="first_message">Первое сообщение</label>
+                    {{ form.first_message(class="form-input form-textarea", id="first_message", rows="3", placeholder="Что персонаж скажет в начале чата (оставьте пустым если не нужно)") }}
+                    {% for error in form.first_message.errors %}
+                        <span class="form-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+
+                <div class="form-group">
+                    <label for="behavior">Поведение (системный промпт)</label>
+                    {{ form.behavior(class="form-input form-textarea", id="behavior", rows="5", placeholder="Опишите характер, манеру речи, предысторию персонажа...") }}
+                    {% for error in form.behavior.errors %}
+                        <span class="form-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+
+                <!-- Поле внешности — ВСЕГДА видно -->
+                <div class="form-group" id="appearance-group">
+                    <label for="appearance">
+                        Внешность
+                        {% if settings.vision_enabled and settings.vision_model %}
+                        <span class="form-hint" style="display: inline; margin: 0;">(можно написать вручную или сгенерировать по аватарке)</span>
+                        {% else %}
+                        <span class="form-hint" style="display: inline; margin: 0;">(опишите внешность персонажа вручную)</span>
+                        {% endif %}
+                    </label>
+                    {{ form.appearance(class="form-input form-textarea", id="appearance", rows="4", placeholder="Опишите внешность персонажа: пол, возраст, волосы, глаза, одежда...") }}
+                    {% for error in form.appearance.errors %}
+                        <span class="form-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+
+                <div class="form-group">
+                    <label class="toggle-label">
+                        {{ form.is_private(class="toggle-input", id="is_private") }}
+                        <span class="toggle-switch"></span>
+                        <span>👻 Приватный персонаж (виден только вам и админу)</span>
+                    </label>
+                </div>
+
+                <div class="form-actions">
+                    {{ form.submit(class="btn btn-primary") }}
+                    <a href="{{ url_for('main.index') }}" class="btn btn-secondary">Отмена</a>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ============================================================
+// ПРЕВЬЮ АВАТАРКИ
+// ============================================================
+
+const avatarInput = document.getElementById('avatar-input');
+const avatarPreview = document.getElementById('avatar-preview');
+const avatarArea = document.getElementById('avatar-upload-area');
+const generateBtn = document.getElementById('generate-appearance-btn');
+const visionHint = document.querySelector('.vision-section .form-hint');
+
+avatarArea.addEventListener('click', (e) => {
+    // Не открываем если кликнули по самому input
+    if (e.target !== avatarInput) {
+        avatarInput.click();
+    }
+});
+
+avatarArea.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    avatarArea.classList.add('drag-over');
+});
+
+avatarArea.addEventListener('dragleave', () => {
+    avatarArea.classList.remove('drag-over');
+});
+
+avatarArea.addEventListener('drop', (e) => {
+    e.preventDefault();
+    avatarArea.classList.remove('drag-over');
+    if (e.dataTransfer.files.length > 0) {
+        avatarInput.files = e.dataTransfer.files;
+        showPreview(e.dataTransfer.files[0]);
+    }
+});
+
+avatarInput.addEventListener('change', function() {
+    if (this.files && this.files[0]) {
+        showPreview(this.files[0]);
+    }
+});
+
+function showPreview(file) {
+    // Проверяем размер
+    if (file.size > 10 * 1024 * 1024) {
+        alert('Файл слишком большой! Максимум 10 МБ.');
+        return;
+    }
+
+    // Проверяем тип
+    if (!file.type.startsWith('image/')) {
+        alert('Пожалуйста, загрузите изображение.');
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const currentPreview = document.getElementById('avatar-preview');
+        if (currentPreview.tagName === 'IMG') {
+            currentPreview.src = e.target.result;
+        } else {
+            const img = document.createElement('img');
+            img.src = e.target.result;
+            img.alt = 'Аватар';
+            img.className = 'avatar-preview';
+            img.id = 'avatar-preview';
+            currentPreview.replaceWith(img);
+        }
+
+        // Активируем кнопку генерации если она есть
+        if (generateBtn) {
+            generateBtn.disabled = false;
+            generateBtn.title = '';
+            if (visionHint) {
+                visionHint.textContent = 'Vision модель опишет внешность по аватарке';
+            }
+        }
+    };
+    reader.readAsDataURL(file);
+}
+
+// ============================================================
+// ГЕНЕРАЦИЯ ВНЕШНОСТИ ЧЕРЕЗ VISION
+// ============================================================
+
+let appearanceAbortController = null;
+
+function generateAppearance() {
+    {% if editing and character %}
+    const characterId = {{ character.id }};
+    {% else %}
+    alert('Сначала сохраните персонажа с аватаркой, затем откройте редактирование и сгенерируйте внешность.');
+    return;
+    {% endif %}
+
+    const btn = document.getElementById('generate-appearance-btn');
+    const loading = document.getElementById('vision-loading');
+    const form = document.getElementById('character-form');
+    const appearanceField = document.getElementById('appearance');
+
+    // Скрываем кнопку, показываем загрузку
+    btn.style.display = 'none';
+    loading.style.display = 'flex';
+
+    // Блокируем форму
+    const inputs = form.querySelectorAll('input, textarea, select, button[type="submit"]');
+    inputs.forEach(i => i.disabled = true);
+
+    appearanceAbortController = new AbortController();
+
+    fetch(`/character/generate_appearance/${characterId}`, {
+        method: 'POST',
+        signal: appearanceAbortController.signal
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            const currentText = appearanceField.value.trim();
+
+            if (currentText) {
+                // Если уже есть текст — дописываем через 2 отступа
+                appearanceField.value = currentText + '\n\n' + data.appearance;
+            } else {
+                // Если пусто — просто вставляем
+                appearanceField.value = data.appearance;
+            }
+        } else {
+            alert('Ошибка: ' + (data.error || 'Неизвестная ошибка'));
+        }
+    })
+    .catch(err => {
+        if (err.name !== 'AbortError') {
+            alert('Ошибка генерации: ' + err.message);
+        }
+    })
+    .finally(() => {
+        btn.style.display = 'block';
+        loading.style.display = 'none';
+        inputs.forEach(i => i.disabled = false);
+        appearanceAbortController = null;
+
+        // Если аватар ещё не загружен на сервер (новый файл выбран),
+        // кнопка всё равно активна
+        if (generateBtn) {
+            const currentPreview = document.getElementById('avatar-preview');
+            if (currentPreview && currentPreview.tagName !== 'IMG') {
+                generateBtn.disabled = true;
+            }
+        }
+    });
+}
+
+function cancelAppearanceGeneration() {
+    if (appearanceAbortController) {
+        appearanceAbortController.abort();
+    }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Бэкапы — {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="page-container" style="max-width: 700px;">
+    <div class="page-header">
+        <a href="{{ url_for('admin.index') }}" class="btn btn-secondary">← Назад</a>
+        <h1>💾 Бэкапы</h1>
+    </div>
+
+    <!-- Создание бэкапа -->
+    <div class="settings-section">
+        <h2>Создать бэкап</h2>
+        <p style="color: var(--text-sub0); font-size: 0.88rem; margin-bottom: 1rem;">
+            Будет создан ZIP-архив со всеми данными: пользователи, персонажи, чаты, сообщения, настройки и все аватарки.
+        </p>
+        <form method="POST" action="{{ url_for('admin.create_backup_route') }}">
+            <button type="submit" class="btn btn-primary" id="create-backup-btn">
+                <span class="nf nf-sm">󰆓</span> Скачать бэкап
+            </button>
+        </form>
+    </div>
+
+    <!-- Восстановление -->
+    <div class="settings-section">
+        <h2>Восстановить из бэкапа</h2>
+        <p style="color: var(--text-sub0); font-size: 0.88rem; margin-bottom: 0.5rem;">
+            Загрузите ранее созданный ZIP-бэкап. Данные будут объединены с текущими:
+        </p>
+        <ul style="color: var(--text-sub0); font-size: 0.82rem; margin-bottom: 1rem; padding-left: 1.5rem;">
+            <li>Существующие пользователи — обновляются (пароль не меняется)</li>
+            <li>Новые пользователи — добавляются</li>
+            <li>Персонажи и чаты — добавляются если не существуют</li>
+            <li>Картинки — добавляются новые, обновляются изменённые, существующие не трогаются</li>
+        </ul>
+
+        <div class="form-group">
+            <label for="backup-file">ZIP-файл бэкапа</label>
+            <input type="file"
+                   id="backup-file"
+                   class="form-input"
+                   accept=".zip"
+                   style="padding: 0.5rem;">
+        </div>
+
+        <button type="button" class="btn btn-primary" id="restore-btn" onclick="restoreBackup()" disabled>
+            <span class="nf nf-sm">󰑓</span> Восстановить
+        </button>
+
+        <!-- Прогресс -->
+        <div id="restore-progress" style="display: none; margin-top: 1rem;">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <div class="spinner-small"></div>
+                <span style="color: var(--text-dim); font-size: 0.88rem;">Восстановление...</span>
+            </div>
+        </div>
+
+        <!-- Результат -->
+        <div id="restore-result" style="display: none; margin-top: 1rem;"></div>
+    </div>
+
+    <!-- Предупреждение -->
+    <div class="settings-section" style="border-color: var(--ctp-yellow); background: rgba(var(--ctp-yellow-rgb), 0.05);">
+        <h2 style="color: var(--ctp-yellow);">⚠️ Важно</h2>
+        <ul style="color: var(--text-sub0); font-size: 0.85rem; padding-left: 1.5rem;">
+            <li>Перед восстановлением рекомендуется сделать текущий бэкап</li>
+            <li>Восстановление НЕ удаляет текущие данные, а объединяет</li>
+            <li>После восстановления может потребоваться перезапуск сервера</li>
+        </ul>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const fileInput = document.getElementById('backup-file');
+const restoreBtn = document.getElementById('restore-btn');
+
+fileInput.addEventListener('change', function() {
+    restoreBtn.disabled = !this.files.length;
+});
+
+function restoreBackup() {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    if (!confirm('Вы уверены? Данные из бэкапа будут объединены с текущими.')) return;
+
+    const formData = new FormData();
+    formData.append('backup_file', file);
+
+    const progress = document.getElementById('restore-progress');
+    const result = document.getElementById('restore-result');
+    progress.style.display = 'block';
+    result.style.display = 'none';
+    restoreBtn.disabled = true;
+
+    fetch('/admin/backup/restore', {
+        method: 'POST',
+        body: formData
+    })
+    .then(r => r.json())
+    .then(data => {
+        progress.style.display = 'none';
+        result.style.display = 'block';
+
+        if (data.success) {
+            const s = data.stats;
+            result.innerHTML = `
+                <div style="background: rgba(var(--ctp-green-rgb), 0.1); border: 1px solid var(--ctp-green); border-radius: 10px; padding: 1rem;">
+                    <h3 style="color: var(--ctp-green); margin-bottom: 0.5rem;">✓ ${data.message}</h3>
+                    <div style="font-size: 0.85rem; color: var(--text-sub0); display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem;">
+                        <span>Пользователей добавлено:</span><strong>${s.users_restored}</strong>
+                        <span>Персонажей добавлено:</span><strong>${s.characters_restored}</strong>
+                        <span>Чатов добавлено:</span><strong>${s.chats_restored}</strong>
+                        <span>Сообщений добавлено:</span><strong>${s.messages_restored}</strong>
+                        <span>Банов добавлено:</span><strong>${s.bans_restored}</strong>
+                        <span>Картинок добавлено:</span><strong>${s.images_added}</strong>
+                        <span>Картинок обновлено:</span><strong>${s.images_updated}</strong>
+                        <span>Картинок пропущено:</span><strong>${s.images_skipped}</strong>
+                    </div>
+                </div>
+            `;
+        } else {
+            result.innerHTML = `
+                <div style="background: rgba(var(--ctp-red-rgb), 0.1); border: 1px solid var(--ctp-red); border-radius: 10px; padding: 1rem;">
+                    <h3 style="color: var(--ctp-red); margin-bottom: 0.3rem;">✕ Ошибка</h3>
+                    <p style="font-size: 0.88rem; color: var(--text-sub0);">${data.message || data.error}</p>
+                </div>
+            `;
+        }
+
+        restoreBtn.disabled = false;
+    })
+    .catch(err => {
+        progress.style.display = 'none';
+        result.style.display = 'block';
+        result.innerHTML = `
+            <div style="background: rgba(var(--ctp-red-rgb), 0.1); border: 1px solid var(--ctp-red); border-radius: 10px; padding: 1rem;">
+                <h3 style="color: var(--ctp-red);">✕ Ошибка сети</h3>
+                <p style="font-size: 0.88rem;">${err.message}</p>
+            </div>
+        `;
+        restoreBtn.disabled = false;
+    });
+}
+</script>
+{% endblock %}
