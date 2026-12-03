@@ -1,23 +1,108 @@
 import json
 import uuid
-import threading
-from flask import Blueprint, render_template, request, jsonify, Response, redirect, url_for, stream_with_context
-from flask_login import login_required, current_user
-from models import db, Character, Chat, Message, SiteSettings, User
-from services.llm_service import build_messages, stream_chat_completion, generate_chat_title, estimate_tokens
-from services.queue_service import generation_queue
 from datetime import datetime
 
+from flask import Blueprint, Response, current_app, jsonify, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
+
+from models import Character, Chat, Message, SiteSettings, User, db
+from services.access import ban_guard, can_access_character
+from services.llm_service import LLMError, build_messages, estimate_tokens, generate_chat_title, stream_chat_completion
+from services.queue_service import generation_queue
+
 chat_bp = Blueprint('chat', __name__, url_prefix='/chat')
+
+MAX_MESSAGE_LENGTH = 10000
+
+
+class ChatAccessError(Exception):
+    """Отказ доступа к чату/сообщению — отдаётся как JSON."""
+
+    def __init__(self, message, code=403):
+        super().__init__(message)
+        self.message = message
+        self.code = code
+
+
+@chat_bp.errorhandler(ChatAccessError)
+def handle_chat_access_error(e):
+    return jsonify({'error': e.message}), e.code
+
+
+def _load_chat(chat_id):
+    """Чат текущего пользователя + проверка приватности персонажа.
+
+    Приватность проверяется и для существующих чатов (аудит п. 3):
+    если персонаж стал приватным, чужие чаты с ним закрываются.
+    """
+    chat = Chat.query.filter_by(id=chat_id, user_id=current_user.id).first()
+    if not chat:
+        raise ChatAccessError('Чат не найден', 404)
+    character = db.session.get(Character, chat.character_id)
+    if not character:
+        raise ChatAccessError('Персонаж не найден', 404)
+    if not can_access_character(character):
+        raise ChatAccessError('Нет доступа к персонажу')
+    return chat
+
+
+def _load_message(message_id):
+    message = db.session.get(Message, message_id)
+    if not message:
+        raise ChatAccessError('Сообщение не найдено', 404)
+    chat = db.session.get(Chat, message.chat_id)
+    if not chat:
+        raise ChatAccessError('Чат не найден', 404)
+    if chat.user_id != current_user.id:
+        raise ChatAccessError('Нет прав')
+    character = db.session.get(Character, chat.character_id)
+    if character and not can_access_character(character):
+        raise ChatAccessError('Нет доступа к персонажу')
+    return message, chat
+
+
+def _create_chat(character):
+    """Новый чат с приветствием. Номер берётся из уникального id чата
+    (аудит п. 17): count+1 мог повторяться после удаления."""
+    new_chat = Chat(
+        title='',
+        user_id=current_user.id,
+        character_id=character.id
+    )
+    db.session.add(new_chat)
+    db.session.flush()
+    new_chat.title = f'Чат №{new_chat.id}'
+
+    if character.first_message:
+        db.session.add(Message(
+            chat_id=new_chat.id,
+            role='assistant',
+            content=character.first_message,
+            is_greeting=True,
+        ))
+
+    db.session.commit()
+    return new_chat
+
+
+def _sse_error(message):
+    def gen():
+        yield f"data: {json.dumps({'error': message}, ensure_ascii=False)}\n\n"
+        yield "data: [DONE]\n\n"
+    return Response(gen(), mimetype='text/event-stream')
 
 
 @chat_bp.route('/character/<int:character_id>')
 @login_required
 def character_chats(character_id):
-    """Страница чатов с персонажем."""
+    """Страница чатов с персонажем.
+
+    GET больше не создаёт чаты (аудит п. 16): создание — только POST
+    /chat/start или /chat/create. Без чатов показываем пустое состояние.
+    """
     character = Character.query.get_or_404(character_id)
 
-    if character.is_private and character.creator_id != current_user.id and not current_user.is_admin:
+    if not can_access_character(character):
         return redirect(url_for('main.index'))
 
     chats = Chat.query.filter_by(
@@ -25,35 +110,18 @@ def character_chats(character_id):
         character_id=character_id
     ).order_by(Chat.updated_at.desc()).all()
 
-    if not chats:
-        new_chat = Chat(
-            title='',
-            user_id=current_user.id,
-            character_id=character_id
-        )
-        db.session.add(new_chat)
-        db.session.commit()
-
-        if character.first_message:
-            first_msg = Message(
-                chat_id=new_chat.id,
-                role='assistant',
-                content=character.first_message
-            )
-            db.session.add(first_msg)
-            db.session.commit()
-
-        chats = [new_chat]
-
-    active_chat_id = request.args.get('chat_id', type=int)
-    if active_chat_id:
-        active_chat = Chat.query.filter_by(id=active_chat_id, user_id=current_user.id, character_id=character_id).first()
+    active_chat = None
+    messages = []
+    if chats:
+        active_chat_id = request.args.get('chat_id', type=int)
+        if active_chat_id:
+            active_chat = Chat.query.filter_by(
+                id=active_chat_id, user_id=current_user.id, character_id=character_id).first()
         if not active_chat:
             active_chat = chats[0]
-    else:
-        active_chat = chats[0]
+        messages = Message.query.filter_by(chat_id=active_chat.id).order_by(
+            Message.created_at.asc(), Message.id.asc()).all()
 
-    messages = Message.query.filter_by(chat_id=active_chat.id).order_by(Message.created_at.asc()).all()
     settings = SiteSettings.get_settings()
 
     return render_template('chat/chat.html',
@@ -64,43 +132,42 @@ def character_chats(character_id):
                            settings=settings)
 
 
+@chat_bp.route('/start/<int:character_id>', methods=['POST'])
+@login_required
+def start_chat(character_id):
+    """Создание чата из пустого состояния страницы (форма, POST)."""
+    denied = ban_guard(json=False)
+    if denied:
+        return denied
+    character = Character.query.get_or_404(character_id)
+    if not can_access_character(character):
+        return redirect(url_for('main.index'))
+    new_chat = _create_chat(character)
+    return redirect(url_for('chat.character_chats', character_id=character_id, chat_id=new_chat.id))
+
+
 @chat_bp.route('/create/<int:character_id>', methods=['POST'])
 @login_required
 def create_chat(character_id):
+    denied = ban_guard()
+    if denied:
+        return denied
     character = Character.query.get_or_404(character_id)
 
-    if character.is_private and character.creator_id != current_user.id and not current_user.is_admin:
+    if not can_access_character(character):
         return jsonify({'error': 'Нет доступа к персонажу'}), 403
 
-    existing_count = Chat.query.filter_by(
-        user_id=current_user.id,
-        character_id=character_id
-    ).count()
-
-    new_chat = Chat(
-        title=f'Чат №{existing_count + 1}',
-        user_id=current_user.id,
-        character_id=character_id
-    )
-    db.session.add(new_chat)
-    db.session.commit()
-
-    if character.first_message:
-        first_msg = Message(
-            chat_id=new_chat.id,
-            role='assistant',
-            content=character.first_message
-        )
-        db.session.add(first_msg)
-        db.session.commit()
-
+    new_chat = _create_chat(character)
     return jsonify({'success': True, 'chat_id': new_chat.id})
 
 
 @chat_bp.route('/delete/<int:chat_id>', methods=['POST'])
 @login_required
 def delete_chat(chat_id):
-    chat = Chat.query.filter_by(id=chat_id, user_id=current_user.id).first_or_404()
+    denied = ban_guard()
+    if denied:
+        return denied
+    chat = _load_chat(chat_id)
     Message.query.filter_by(chat_id=chat.id).delete()
     db.session.delete(chat)
     db.session.commit()
@@ -110,9 +177,12 @@ def delete_chat(chat_id):
 @chat_bp.route('/rename/<int:chat_id>', methods=['POST'])
 @login_required
 def rename_chat(chat_id):
-    chat = Chat.query.filter_by(id=chat_id, user_id=current_user.id).first_or_404()
-    data = request.get_json()
-    new_title = data.get('title', '').strip()
+    denied = ban_guard()
+    if denied:
+        return denied
+    chat = _load_chat(chat_id)
+    data = request.get_json(silent=True) or {}
+    new_title = str(data.get('title', '')).strip()
     if new_title:
         chat.title = new_title[:200]
         db.session.commit()
@@ -122,19 +192,20 @@ def rename_chat(chat_id):
 @chat_bp.route('/send/<int:chat_id>', methods=['POST'])
 @login_required
 def send_message(chat_id):
-    chat = Chat.query.filter_by(id=chat_id, user_id=current_user.id).first_or_404()
-    data = request.get_json()
-    user_message = data.get('message', '').strip()
+    denied = ban_guard()
+    if denied:
+        return denied
+    chat = _load_chat(chat_id)
+    data = request.get_json(silent=True) or {}
+    user_message = str(data.get('message', '')).strip()
 
     if not user_message:
         return jsonify({'error': 'Пустое сообщение'}), 400
+    if len(user_message) > MAX_MESSAGE_LENGTH:
+        return jsonify({'error': 'Сообщение слишком длинное'}), 400
 
     if not current_user.check_token_limit():
         return jsonify({'error': 'Превышен лимит токенов в час. Подождите.'}), 429
-
-    active_ban = current_user.is_banned()
-    if active_ban:
-        return jsonify({'error': 'Ваш аккаунт заблокирован'}), 403
 
     msg = Message(
         chat_id=chat.id,
@@ -151,6 +222,7 @@ def send_message(chat_id):
     return jsonify({
         'success': True,
         'message_id': msg.id,
+        'created_at': msg.created_at.isoformat(),
     })
 
 
@@ -160,42 +232,34 @@ def generate_stream(chat_id):
     """SSE endpoint — потоковая генерация."""
 
     # Собираем все данные ДО начала стрима
-    chat = Chat.query.filter_by(id=chat_id, user_id=current_user.id).first()
-    if not chat:
-        def err():
-            yield f"data: {json.dumps({'error': 'Чат не найден'})}\n\n"
-            yield "data: [DONE]\n\n"
-        return Response(err(), mimetype='text/event-stream')
+    try:
+        chat = _load_chat(chat_id)
+    except ChatAccessError as e:
+        return _sse_error(e.message)
 
-    character = Character.query.get(chat.character_id)
+    character = db.session.get(Character, chat.character_id)
     settings = SiteSettings.get_settings()
-    user = User.query.get(current_user.id)
+    user = db.session.get(User, current_user.id)
 
     if user.is_banned() or not user.check_token_limit():
         error = 'Ваш аккаунт заблокирован' if user.is_banned() else 'Превышен лимит токенов в час. Подождите.'
-        def err():
-            yield f"data: {json.dumps({'error': error})}\n\n"
-            yield "data: [DONE]\n\n"
-        return Response(err(), mimetype='text/event-stream')
+        return _sse_error(error)
 
     if not settings.rp_model:
-        def err():
-            yield f"data: {json.dumps({'error': 'Модель не выбрана. Обратитесь к администратору.'})}\n\n"
-            yield "data: [DONE]\n\n"
-        return Response(err(), mimetype='text/event-stream')
+        return _sse_error('Модель не выбрана. Обратитесь к администратору.')
 
     # Строим сообщения для LLM
     try:
         llm_messages, total_tokens = build_messages(chat, user, character, settings)
     except Exception as e:
-        error_message = f'Ошибка построения промпта: {e}'
-        def err():
-            yield f"data: {json.dumps({'error': error_message})}\n\n"
-            yield "data: [DONE]\n\n"
-        return Response(err(), mimetype='text/event-stream')
+        return _sse_error(f'Ошибка построения промпта: {e}')
 
-    # Сохраняем нужные данные в переменные (чтобы не обращаться к БД в стриме)
+    # Сохраняем нужные данные в переменные (чтобы не обращаться к БД в стриме).
+    # Объект приложения сохраняем ДО создания генератора (аудит п. 2):
+    # после закрытия запроса current_app внутри генератора недоступен.
+    app = current_app._get_current_object()
     rp_model = settings.rp_model
+    max_response_tokens = settings.max_response_tokens or 2048
     chat_id_val = chat.id
     user_id_val = user.id
     chat_title = chat.title
@@ -203,98 +267,163 @@ def generate_stream(chat_id):
 
     task_id = f"{user_id_val}_{chat_id_val}_{uuid.uuid4().hex[:8]}"
 
+    # waitress не прерывает генератор при обрыве клиента сам, но даёт
+    # функцию проверки соединения — используем её для ранней остановки
+    # LLM и сохранения частичного ответа (аудит п. 11).
+    client_disconnected = request.environ.get('waitress.client_disconnected')
+
     def stream():
+        # Весь генератор живёт в явном контексте приложения: current_app
+        # запроса к моменту стрима уже недоступен (аудит п. 2).
+        with app.app_context():
+            # Прогреваем кеш настроек и сразу отпускаем соединение с БД,
+            # чтобы не держать SQLite-транзакцию открытой весь стрим.
+            SiteSettings.get_settings()
+            db.session.remove()
+            yield from _stream_body(app, task_id, llm_messages, rp_model,
+                                    max_response_tokens, chat_id_val,
+                                    user_id_val, chat_title, char_first_message,
+                                    client_disconnected)
+
+    def _stream_body(app, task_id, llm_messages, rp_model, max_response_tokens,
+                     chat_id_val, user_id_val, chat_title, char_first_message,
+                     client_disconnected=None):
         ready_event, cancel_flag = generation_queue.enqueue(task_id)
+        full_response = ''
+        saved = False
+        disconnected = False
+        completion = None
+
+        def is_disconnected():
+            try:
+                return client_disconnected is not None and client_disconnected()
+            except Exception:
+                return False
+
+        def persist(cancelled):
+            """Сохраняет ответ (в т.ч. частичный) ровно один раз."""
+            nonlocal saved
+            if saved or not full_response:
+                return None
+            bot_msg = Message(
+                chat_id=chat_id_val,
+                role='assistant',
+                content=full_response,
+                is_cancelled=cancelled,
+            )
+            db.session.add(bot_msg)
+            chat_obj = db.session.get(Chat, chat_id_val)
+            if chat_obj:
+                chat_obj.updated_at = datetime.utcnow()
+            db.session.commit()
+            user_obj = db.session.get(User, user_id_val)
+            if user_obj:
+                user_obj.use_tokens(estimate_tokens(full_response))
+            saved = True
+            return {'message_id': bot_msg.id, 'created_at': bot_msg.created_at.isoformat()}
 
         try:
             position = generation_queue.get_position(task_id)
             if position > 0:
-                yield f"data: {json.dumps({'queue_position': position})}\n\n"
+                yield f"data: {json.dumps({'queue_position': position}, ensure_ascii=False)}\n\n"
 
             while not ready_event.is_set():
                 if cancel_flag.is_set():
-                    yield f"data: {json.dumps({'cancelled': True})}\n\n"
+                    yield f"data: {json.dumps({'cancelled': True}, ensure_ascii=False)}\n\n"
+                    return
+                if is_disconnected():
                     return
                 position = generation_queue.get_position(task_id)
-                yield f"data: {json.dumps({'queue_position': position})}\n\n"
+                if position > 0:
+                    yield f"data: {json.dumps({'queue_position': position}, ensure_ascii=False)}\n\n"
                 ready_event.wait(timeout=1)
 
             if cancel_flag.is_set():
-                yield f"data: {json.dumps({'cancelled': True})}\n\n"
+                yield f"data: {json.dumps({'cancelled': True}, ensure_ascii=False)}\n\n"
                 return
-            full_response = ""
 
-            for chunk in stream_chat_completion(llm_messages, rp_model, cancel_flag):
-                if cancel_flag.is_set():
-                    full_response += "\n\n**⚠️ Генерация отменена.**"
-                    yield f"data: {json.dumps({'chunk': chr(10) + chr(10) + '**⚠️ Генерация отменена.**'})}\n\n"
-                    break
-                full_response += chunk
-                yield f"data: {json.dumps({'chunk': chunk})}\n\n"
+            completion = stream_chat_completion(
+                llm_messages, rp_model, cancel_flag, max_tokens=max_response_tokens)
+            try:
+                for chunk in completion:
+                    if cancel_flag.is_set():
+                        break
+                    if is_disconnected():
+                        # Клиент ушёл: останавливаем транспорт и сохраняем
+                        # то, что успело сгенерироваться, без маркера отмены.
+                        disconnected = True
+                        cancel_flag.set()
+                        break
+                    full_response += chunk
+                    yield f"data: {json.dumps({'chunk': chunk}, ensure_ascii=False)}\n\n"
+            finally:
+                completion.close()
 
-            # Сохраняем в БД — используем app context
-            from flask import current_app
-            app = current_app._get_current_object()
+            if disconnected:
+                persist(True)
+                return
 
-            with app.app_context():
-                if full_response:
-                    bot_msg = Message(
-                        chat_id=chat_id_val,
-                        role='assistant',
-                        content=full_response,
-                        is_cancelled=cancel_flag.is_set()
-                    )
-                    db.session.add(bot_msg)
+            if cancel_flag.is_set():
+                marker = '\n\n**⚠️ Генерация отменена.**'
+                full_response += marker
+                yield f"data: {json.dumps({'chunk': marker}, ensure_ascii=False)}\n\n"
 
-                    chat_obj = Chat.query.get(chat_id_val)
-                    if chat_obj:
-                        chat_obj.updated_at = datetime.utcnow()
+            info = persist(cancel_flag.is_set())
+            if info:
+                # cancelled в done: клиент сразу показывает бейдж «прервано»,
+                # не дожидаясь перезагрузки страницы.
+                done_event = {'done': True, 'cancelled': cancel_flag.is_set(), **info}
+                yield f"data: {json.dumps(done_event, ensure_ascii=False)}\n\n"
 
-                    db.session.commit()
+                # Генерируем название чата если нужно
+                if not cancel_flag.is_set() and (not chat_title or chat_title.startswith('Чат №')):
+                    user_msg = Message.query.filter_by(
+                        chat_id=chat_id_val, role='user'
+                    ).order_by(Message.created_at.asc(), Message.id.asc()).first()
 
-                    # Токены
-                    response_tokens = estimate_tokens(full_response)
-                    user_obj = User.query.get(user_id_val)
-                    if user_obj:
-                        user_obj.use_tokens(response_tokens)
+                    bot_first = char_first_message or full_response[:200]
 
-                    yield f"data: {json.dumps({'done': True, 'message_id': bot_msg.id})}\n\n"
+                    if user_msg:
+                        try:
+                            title = generate_chat_title(
+                                user_msg.content[:200],
+                                bot_first[:200],
+                                rp_model
+                            )
+                            if title:
+                                chat_obj2 = db.session.get(Chat, chat_id_val)
+                                if chat_obj2:
+                                    chat_obj2.title = title
+                                    db.session.commit()
+                                yield f"data: {json.dumps({'new_title': title}, ensure_ascii=False)}\n\n"
+                        except Exception as e:
+                            app.logger.warning(f"Ошибка генерации названия: {e}")
 
-                    # Генерируем название чата если нужно
-                    if not chat_title or chat_title.startswith('Чат №'):
-                        user_msg = Message.query.filter_by(
-                            chat_id=chat_id_val, role='user'
-                        ).order_by(Message.created_at.asc()).first()
-
-                        bot_first = char_first_message or full_response[:200]
-
-                        if user_msg:
-                            try:
-                                title = generate_chat_title(
-                                    user_msg.content[:200],
-                                    bot_first[:200],
-                                    rp_model
-                                )
-                                if title:
-                                    chat_obj2 = Chat.query.get(chat_id_val)
-                                    if chat_obj2:
-                                        chat_obj2.title = title
-                                        db.session.commit()
-                                    yield f"data: {json.dumps({'new_title': title})}\n\n"
-                            except Exception as e:
-                                print(f"Ошибка генерации названия: {e}")
-
+        except LLMError as e:
+            # Структурированная ошибка (аудит п. 25): частичный настоящий
+            # ответ сохраняем, текст ошибки в историю не пишем.
+            persist(True)
+            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
+        except GeneratorExit:
+            # Клиент отключился (аудит п. 11): останавливаем транспорт и
+            # сохраняем то, что успело сгенерироваться.
+            cancel_flag.set()
+            persist(True)
+            raise
         except Exception as e:
-            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+            app.logger.exception('Ошибка генерации')
+            persist(True)
+            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
         finally:
             generation_queue.dequeue(task_id)
         yield "data: [DONE]\n\n"
 
-    return Response(stream_with_context(stream()), mimetype='text/event-stream',
+    # Без hop-by-hop заголовка Connection: WSGI-серверы (waitress)
+    # запрещают его приложению (PEP 3333).
+    return Response(stream(), mimetype='text/event-stream',
                     headers={
                         'Cache-Control': 'no-cache',
                         'X-Accel-Buffering': 'no',
-                        'Connection': 'keep-alive',
                     })
 
 
@@ -310,16 +439,15 @@ def cancel_generation(chat_id):
 @chat_bp.route('/message/<int:message_id>/rate', methods=['POST'])
 @login_required
 def rate_message(message_id):
-    message = Message.query.get_or_404(message_id)
-    chat = Chat.query.get_or_404(message.chat_id)
-
-    if chat.user_id != current_user.id:
-        return jsonify({'error': 'Нет прав'}), 403
+    denied = ban_guard()
+    if denied:
+        return denied
+    message, chat = _load_message(message_id)
 
     if message.role != 'assistant':
         return jsonify({'error': 'Можно оценивать только сообщения бота'}), 400
 
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     action = data.get('action')
 
     if action == 'like':
@@ -338,18 +466,17 @@ def rate_message(message_id):
 @chat_bp.route('/message/<int:message_id>/edit', methods=['POST'])
 @login_required
 def edit_message(message_id):
-    message = Message.query.get_or_404(message_id)
-    chat = Chat.query.get_or_404(message.chat_id)
+    denied = ban_guard()
+    if denied:
+        return denied
+    message, chat = _load_message(message_id)
 
-    if chat.user_id != current_user.id:
-        return jsonify({'error': 'Нет прав'}), 403
-
-    data = request.get_json()
-    new_content = data.get('content', '').strip()
+    data = request.get_json(silent=True) or {}
+    new_content = str(data.get('content', '')).strip()
 
     if not new_content:
         return jsonify({'error': 'Пустое сообщение'}), 400
-    if len(new_content) > 10000:
+    if len(new_content) > MAX_MESSAGE_LENGTH:
         return jsonify({'error': 'Сообщение слишком длинное'}), 400
 
     chat.updated_at = datetime.utcnow()
@@ -367,11 +494,10 @@ def edit_message(message_id):
 @chat_bp.route('/message/<int:message_id>/delete', methods=['POST'])
 @login_required
 def delete_message(message_id):
-    message = Message.query.get_or_404(message_id)
-    chat = Chat.query.get_or_404(message.chat_id)
-
-    if chat.user_id != current_user.id:
-        return jsonify({'error': 'Нет прав'}), 403
+    denied = ban_guard()
+    if denied:
+        return denied
+    message, chat = _load_message(message_id)
 
     db.session.delete(message)
     chat.updated_at = datetime.utcnow()
@@ -383,10 +509,11 @@ def delete_message(message_id):
 @chat_bp.route('/regenerate/<int:chat_id>', methods=['POST'])
 @login_required
 def regenerate_last(chat_id):
-    chat = Chat.query.filter_by(id=chat_id, user_id=current_user.id).first_or_404()
+    denied = ban_guard()
+    if denied:
+        return denied
+    chat = _load_chat(chat_id)
 
-    if current_user.is_banned():
-        return jsonify({'error': 'Ваш аккаунт заблокирован'}), 403
     if not current_user.check_token_limit():
         return jsonify({'error': 'Превышен лимит токенов в час. Подождите.'}), 429
 
@@ -411,8 +538,9 @@ def regenerate_last(chat_id):
 @chat_bp.route('/messages/<int:chat_id>')
 @login_required
 def get_messages(chat_id):
-    chat = Chat.query.filter_by(id=chat_id, user_id=current_user.id).first_or_404()
-    messages = Message.query.filter_by(chat_id=chat.id).order_by(Message.created_at.asc()).all()
+    chat = _load_chat(chat_id)
+    messages = Message.query.filter_by(chat_id=chat.id).order_by(
+        Message.created_at.asc(), Message.id.asc()).all()
 
     result = []
     for msg in messages:
@@ -422,6 +550,7 @@ def get_messages(chat_id):
             'content': msg.content,
             'rating': msg.rating,
             'is_cancelled': msg.is_cancelled,
+            'is_greeting': msg.is_greeting,
             'created_at': msg.created_at.isoformat()
         })
 

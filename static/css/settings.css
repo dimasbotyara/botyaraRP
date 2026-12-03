@@ -1,0 +1,139 @@
+/* Страница настроек (аудит п. 51: CSS разбит по компонентам).
+   Порядок подключения задан в templates/base.html — не менять. */
+
+/* ============================================================
+   SETTINGS PAGE
+   ============================================================ */
+
+.settings-page {
+    max-width: 700px;
+}
+
+.settings-section {
+    background: var(--bg-mantle);
+    border: 1px solid var(--border-light);
+    border-radius: 14px;
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+}
+
+.theme-switcher {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.theme-option {
+    cursor: pointer;
+}
+
+.theme-option input {
+    display: none;
+}
+
+.theme-preview {
+    display: block;
+    padding: 0.75rem 1.5rem;
+    border: 2px solid var(--border-color);
+    border-radius: 10px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    transition: all 0.2s;
+}
+
+.theme-option input:checked + .theme-preview {
+    border-color: var(--accent);
+    background: rgba(var(--accent-rgb), 0.1);
+}
+
+.theme-dark-preview {
+    background: #1e1e2e;
+    color: #cdd6f4;
+}
+
+.theme-light-preview {
+    background: #eff1f5;
+    color: #4c4f69;
+}
+
+/* Color picker */
+.color-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 0.5rem;
+}
+
+.color-option {
+    cursor: pointer;
+    text-align: center;
+}
+
+.color-option input {
+    display: none;
+}
+
+.color-swatch {
+    display: block;
+    width: 100%;
+    height: 36px;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    transition: all 0.2s;
+    margin-bottom: 0.2rem;
+}
+
+.color-option input:checked + .color-swatch {
+    border-color: var(--text-main);
+    transform: scale(1.08);
+    box-shadow: 0 2px 8px var(--shadow-color);
+}
+
+.color-name {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    text-transform: capitalize;
+}
+
+/* Swatch colors */
+.color-rosewater { background: var(--ctp-rosewater); }
+.color-flamingo { background: var(--ctp-flamingo); }
+.color-pink { background: var(--ctp-pink); }
+.color-mauve { background: var(--ctp-mauve); }
+.color-red { background: var(--ctp-red); }
+.color-maroon { background: var(--ctp-maroon); }
+.color-peach { background: var(--ctp-peach); }
+.color-yellow { background: var(--ctp-yellow); }
+.color-green { background: var(--ctp-green); }
+.color-teal { background: var(--ctp-teal); }
+.color-sky { background: var(--ctp-sky); }
+.color-sapphire { background: var(--ctp-sapphire); }
+.color-blue { background: var(--ctp-blue); }
+.color-lavender { background: var(--ctp-lavender); }
+
+/* Account info */
+.account-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--border-light);
+    font-size: 0.88rem;
+}
+
+.info-row:last-child {
+    border-bottom: none;
+}
+
+.info-label {
+    color: var(--text-dim);
+}
+
+.info-value {
+    font-weight: 500;
+}

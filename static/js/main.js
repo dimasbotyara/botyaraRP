@@ -8,12 +8,40 @@ function nfIcon(name, size) {
     return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="${ICONS_URL}#${name}"></use></svg>`;
 }
 
-// ===== Escape HTML =====
+// ===== Escape HTML (строковый, годится и для атрибутов) =====
 function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
+
+function escapeAttribute(text) {
+    return escapeHtml(text);
+}
+
+// ===== CSRF для всех изменяющих fetch-запросов (аудит п. 6) =====
+(function() {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    const token = meta ? meta.getAttribute('content') : '';
+    if (!token || !window.fetch) return;
+    const origFetch = window.fetch.bind(window);
+    window.fetch = function(input, init) {
+        init = init || {};
+        const isRequest = typeof Request !== 'undefined' && input instanceof Request;
+        const method = (init.method || (isRequest ? input.method : 'GET')).toUpperCase();
+        const url = typeof input === 'string' ? input : (isRequest ? input.url : String(input));
+        const sameOrigin = url.startsWith('/') || url.startsWith(window.location.origin + '/');
+        if (sameOrigin && ['POST', 'PUT', 'PATCH', 'DELETE'].indexOf(method) !== -1) {
+            const headers = new Headers(init.headers || (isRequest ? input.headers : undefined));
+            if (!headers.has('X-CSRFToken')) headers.set('X-CSRFToken', token);
+            init = Object.assign({}, init, { headers: headers });
+        }
+        return origFetch(input, init);
+    };
+})();
 
 // ===== Debounce =====
 function debounce(func, wait) {
@@ -52,24 +80,109 @@ function fallbackCopy(text) {
     document.body.removeChild(ta);
 }
 
-// ===== Markdown =====
+// ===== Markdown (аудит п. 36 и 38) =====
+// Безопасный строковый рендерер: сначала экранирование HTML, затем
+// ограниченное форматирование. Поддерживает **жирный**, *курсив*,
+// ~~зачёркнутый~~, `код`, ```блоки кода```, списки и ссылки http(s).
+// Без lookbehind — работает и в старых браузерах. Переносы строк
+// превращаются в <br> ровно один раз; контейнер .rendered-markdown
+// использует white-space: normal (не pre-wrap), чтобы не двоить.
 function renderMarkdown(text) {
     if (!text) return '';
-    let html = text
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-    html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
-    html = html.replace(/___(.+?)___/g, '<strong><em>$1</em></strong>');
-    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    html = html.replace(/__(.+?)__/g, '<strong>$1</strong>');
-    html = html.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
-    html = html.replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em>$1</em>');
-    html = html.replace(/\n/g, '<br>');
+    const BLOCK = '\u0000B';
+    const INLINE = '\u0000I';
+    const codeBlocks = [];
+    const inlineCodes = [];
+
+    // 1. Выносим fenced-блоки кода до экранирования остального текста
+    let src = String(text).replace(/```[^\n`]*\n?([\s\S]*?)```/g, function(m, code) {
+        codeBlocks.push('<pre class="md-code-block"><code>' + escapeHtml(code.replace(/\n$/, '')) + '</code></pre>');
+        return BLOCK + (codeBlocks.length - 1) + '\u0000';
+    });
+
+    // 2. Экранируем всё остальное
+    let html = escapeHtml(src);
+
+    // 3. Инлайн-код (содержимое уже экранировано)
+    html = html.replace(/`([^`\n]+)`/g, function(m, code) {
+        inlineCodes.push('<code class="md-code">' + code + '</code>');
+        return INLINE + (inlineCodes.length - 1) + '\u0000';
+    });
+
+    // 4. Ссылки: только http(s) и локальные пути; никаких javascript:
+    html = html.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, function(m, label, url) {
+        if (/^(https?:\/\/|\/(?!\/))/i.test(url)) {
+            return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+        }
+        return label;
+    });
+
+    // 5. Выделения (без lookbehind)
+    html = html.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+    html = html.replace(/___([^_]+)___/g, '<strong><em>$1</em></strong>');
+    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    html = html.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+    html = html.replace(/(^|[^\w_])_([^_\n]+)_(?![\w_])/g, '$1<em>$2</em>');
+    html = html.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+
+    // 6. Построчная сборка: списки и блоки кода — блочные элементы,
+    //    обычные строки склеиваются через <br> (единственный способ
+    //    переноса — аудит п. 36).
+    const lines = html.split('\n');
+    const out = [];
+    let paragraph = [];
+    let listType = null;
+
+    function flushParagraph() {
+        if (paragraph.length) {
+            out.push(paragraph.join('<br>'));
+            paragraph = [];
+        }
+    }
+    function closeList() {
+        if (listType) {
+            out.push(listType === 'ul' ? '</ul>' : '</ol>');
+            listType = null;
+        }
+    }
+
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const blockMatch = /^\u0000B(\d+)\u0000$/.exec(line.trim());
+        const ul = /^\s*[-*]\s+(.+)$/.exec(line);
+        const ol = /^\s*\d+[.)]\s+(.+)$/.exec(line);
+
+        if (blockMatch) {
+            flushParagraph();
+            closeList();
+            out.push(codeBlocks[Number(blockMatch[1])]);
+        } else if (ul || ol) {
+            flushParagraph();
+            const want = ul ? 'ul' : 'ol';
+            if (listType !== want) {
+                closeList();
+                out.push(want === 'ul' ? '<ul class="md-list">' : '<ol class="md-list">');
+                listType = want;
+            }
+            out.push('<li>' + (ul ? ul[1] : ol[1]) + '</li>');
+        } else {
+            closeList();
+            paragraph.push(line);
+        }
+    }
+    flushParagraph();
+    closeList();
+
+    html = out.join('');
+
+    // 7. Возвращаем код на место
+    html = html.replace(/\u0000I(\d+)\u0000/g, function(m, i) { return inlineCodes[Number(i)]; });
+    html = html.replace(/\u0000B(\d+)\u0000/g, function(m, i) { return codeBlocks[Number(i)]; });
     return html;
 }
 
-// ===== Flash автоудаление =====
+// ===== Flash автоудаление + рендер markdown на серверных страницах =====
 document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('.flash').forEach(flash => {
         setTimeout(() => {
@@ -81,9 +194,122 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     document.querySelectorAll('.rendered-markdown').forEach(el => {
-        el.innerHTML = renderMarkdown(el.textContent);
+        const raw = el.dataset.raw !== undefined ? el.dataset.raw : el.textContent;
+        el.dataset.raw = raw;
+        el.innerHTML = renderMarkdown(raw);
     });
 });
+
+// ============================================================
+// ДИАЛОГИ (аудит п. 42): нативный <dialog> вместо prompt/confirm/alert.
+// Фокус-ловушка и Esc обеспечиваются showModal(), кнопки доступны
+// с клавиатуры, оформление совпадает с темой приложения.
+// ============================================================
+
+function appDialog(options) {
+    return new Promise(resolve => {
+        const dlg = document.createElement('dialog');
+        dlg.className = 'app-dialog' + (options.danger ? ' app-dialog-danger' : '');
+        dlg.setAttribute('aria-labelledby', 'app-dialog-title');
+
+        const title = document.createElement('div');
+        title.className = 'app-dialog-title';
+        title.id = 'app-dialog-title';
+        title.textContent = options.title || 'Подтверждение';
+        dlg.appendChild(title);
+
+        if (options.message) {
+            const msg = document.createElement('div');
+            msg.className = 'app-dialog-message';
+            msg.textContent = options.message;
+            dlg.appendChild(msg);
+        }
+
+        let input = null;
+        if (options.withInput) {
+            input = document.createElement('textarea');
+            input.className = 'form-input app-dialog-input';
+            input.rows = options.rows || 3;
+            input.value = options.value || '';
+            input.setAttribute('aria-label', options.title || 'Значение');
+            dlg.appendChild(input);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'app-dialog-actions';
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn btn-secondary';
+        cancelBtn.textContent = options.cancelText || 'Отмена';
+
+        const okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.className = 'btn ' + (options.danger ? 'btn-danger' : 'btn-primary');
+        okBtn.textContent = options.confirmText || 'ОК';
+
+        if (!options.okOnly) actions.appendChild(cancelBtn);
+        actions.appendChild(okBtn);
+        dlg.appendChild(actions);
+
+        let settled = false;
+        function finish(result) {
+            if (settled) return;
+            settled = true;
+            dlg.close();
+            dlg.remove();
+            resolve(result);
+        }
+
+        okBtn.addEventListener('click', () => finish(options.withInput ? input.value : true));
+        cancelBtn.addEventListener('click', () => finish(options.withInput ? null : false));
+        dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(options.withInput ? null : false); });
+        if (options.withInput) {
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    finish(input.value);
+                }
+            });
+        }
+
+        document.body.appendChild(dlg);
+        dlg.showModal();
+        if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+        else okBtn.focus();
+    });
+}
+
+function showConfirm(message, opts) {
+    opts = opts || {};
+    return appDialog({
+        title: opts.title || 'Подтверждение',
+        message: message,
+        danger: opts.danger,
+        confirmText: opts.confirmText || 'Подтвердить',
+    });
+}
+
+function showPrompt(message, value, opts) {
+    opts = opts || {};
+    return appDialog({
+        title: message,
+        withInput: true,
+        value: value || '',
+        rows: opts.rows || 3,
+        confirmText: opts.confirmText || 'Сохранить',
+    });
+}
+
+function showAlert(message, opts) {
+    opts = opts || {};
+    return appDialog({
+        title: opts.title || 'Сообщение',
+        message: message,
+        okOnly: true,
+        confirmText: 'ОК',
+    });
+}
 
 // ============================================================
 // TOAST УВЕДОМЛЕНИЯ
@@ -110,8 +336,9 @@ function showToast(message, type = 'info', duration = 2500) {
 
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
+    toast.setAttribute('role', 'status');
     toast.innerHTML = `
-        <span class="toast-icon">${icons[type] || icons.info}</span>
+        <span class="toast-icon" aria-hidden="true">${icons[type] || icons.info}</span>
         <span class="toast-text">${escapeHtml(message)}</span>
     `;
 

@@ -1,7 +1,8 @@
 from flask_wtf import FlaskForm
-from flask_wtf.file import FileField, FileAllowed
-from wtforms import StringField, PasswordField, TextAreaField, BooleanField, SubmitField, SelectField, IntegerField
-from wtforms.validators import DataRequired, Length, EqualTo, ValidationError, Optional, NumberRange
+from flask_wtf.file import FileAllowed, FileField
+from wtforms import BooleanField, IntegerField, PasswordField, SelectField, StringField, SubmitField, TextAreaField
+from wtforms.validators import DataRequired, Length, NumberRange, Optional, ValidationError
+
 from models import User
 
 
@@ -12,7 +13,7 @@ class RegisterForm(FlaskForm):
     ])
     password = PasswordField('Пароль', validators=[
         DataRequired(message='Введите пароль'),
-        Length(min=4, max=128, message='Пароль должен быть от 4 до 128 символов')
+        Length(min=8, max=128, message='Пароль должен быть от 8 до 128 символов')
     ])
     submit = SubmitField('Зарегистрироваться')
 
@@ -52,6 +53,12 @@ class AdminSettingsForm(FlaskForm):
     global_system_prompt = TextAreaField('Глобальный системный промпт', validators=[Optional()])
     default_token_limit = IntegerField('Лимит токенов/час (по умолчанию)', validators=[
         DataRequired(), NumberRange(min=1000, max=1000000)
+    ])
+    context_size = IntegerField('Размер контекста модели (токенов)', validators=[
+        DataRequired(), NumberRange(min=1024, max=1000000)
+    ])
+    max_response_tokens = IntegerField('Резерв на ответ модели (токенов)', validators=[
+        DataRequired(), NumberRange(min=128, max=32768)
     ])
     submit = SubmitField('Сохранить')
 

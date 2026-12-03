@@ -1,0 +1,180 @@
+/* Компоненты аудита: рейтинги, markdown, скролл, диалоги, бейджи (аудит п. 51: CSS разбит по компонентам).
+   Порядок подключения задан в templates/base.html — не менять. */
+
+/* ============================================================
+   АУДИТ: новые компоненты (пп. 39–43)
+   ============================================================ */
+
+/* Время сообщения (п. 43) */
+.message-time {
+    display: block;
+    font-size: 0.68rem;
+    color: var(--text-dim);
+    margin-top: 0.25rem;
+    text-align: right;
+    user-select: none;
+}
+
+.message-bot-body .message-time {
+    text-align: left;
+}
+
+/* Бейдж прерванной генерации (п. 11/43) */
+.message-cancelled-badge {
+    font-size: 0.68rem;
+    color: var(--ctp-yellow);
+    border: 1px solid rgba(var(--ctp-yellow-rgb), 0.4);
+    border-radius: 6px;
+    padding: 0.05rem 0.4rem;
+    margin-left: 0.35rem;
+}
+
+/* Кнопка возврата вниз (п. 39) */
+.scroll-bottom-btn {
+    position: absolute;
+    right: 1.25rem;
+    bottom: 6.5rem;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface0);
+    color: var(--text-main);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 14px var(--shadow-color);
+    z-index: 30;
+    transition: background 0.2s, transform 0.2s;
+}
+
+.scroll-bottom-btn:hover {
+    background: var(--bg-surface1);
+    transform: translateY(-2px);
+}
+
+/* Кнопка повтора в системном сообщении (п. 11/43) */
+
+.system-retry-btn {
+    flex-shrink: 0;
+}
+
+/* Пустое состояние чата (п. 16/43) */
+.chat-empty-state {
+    margin: auto;
+    text-align: center;
+    padding: 2rem 1rem;
+    color: var(--text-sub0);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.chat-empty-state h2 {
+    color: var(--text-main);
+    font-size: 1.3rem;
+}
+
+.chat-empty-avatar img,
+.chat-empty-avatar .avatar-mini-placeholder {
+    width: 72px;
+    height: 72px;
+    border-radius: 16px;
+    object-fit: cover;
+    font-size: 1.8rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-surface0);
+    color: var(--accent);
+    font-weight: 700;
+}
+
+/* Активный раздел навигации (п. 43) */
+.nav-link-active {
+    background: rgba(var(--accent-rgb), 0.15);
+    color: var(--accent);
+}
+
+.nav-user-link {
+    text-decoration: none;
+    color: var(--text-sub0);
+}
+
+.nav-user-link:hover {
+    color: var(--accent);
+    opacity: 1;
+}
+
+.nav-logout-form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.nav-logout-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font: inherit;
+}
+
+/* Диалоги приложения (п. 42) */
+.app-dialog {
+    background: var(--card-bg);
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 1.25rem;
+    max-width: min(480px, calc(100vw - 2rem));
+    width: 100%;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+}
+
+.app-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(2px);
+}
+
+.app-dialog-title {
+    font-weight: 700;
+    font-size: 1rem;
+    margin-bottom: 0.6rem;
+}
+
+.app-dialog-danger .app-dialog-title {
+    color: var(--ctp-red);
+}
+
+.app-dialog-message {
+    color: var(--text-sub0);
+    font-size: 0.9rem;
+    line-height: 1.5;
+    margin-bottom: 0.9rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.app-dialog-input {
+    width: 100%;
+    margin-bottom: 0.9rem;
+    resize: vertical;
+    min-height: 2.6rem;
+}
+
+.app-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+/* Пагинация логов (п. 48) */
+.logs-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.9rem;
+    margin-top: 1rem;
+    font-size: 0.85rem;
+}

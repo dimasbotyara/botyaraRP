@@ -49,6 +49,12 @@ backups/
 htmlcov/
 .tox/
 
+# ===== Node / Playwright (аудит п. 44) =====
+node_modules/
+playwright-report/
+test-results/
+.playwright/
+
 # ===== IDE / редакторы =====
 .idea/
 .vscode/

@@ -1,0 +1,487 @@
+/* Раскладка чата, сайдбар, сообщения, базовое поле ввода (аудит п. 51: CSS разбит по компонентам).
+   Порядок подключения задан в templates/base.html — не менять. */
+
+/* ============================================================
+   CHAT LAYOUT
+   ============================================================ */
+
+.chat-layout {
+    display: flex;
+    height: calc(100vh - 56px);
+    overflow: hidden;
+}
+
+/* ============================================================
+   CHAT SIDEBAR
+   ============================================================ */
+
+.chat-sidebar {
+    width: 280px;
+    min-width: 280px;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border-light);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.sidebar-header {
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--border-light);
+}
+
+.sidebar-search {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border-light);
+}
+
+.sidebar-chats {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.35rem;
+}
+
+.sidebar-chat-item {
+    display: flex;
+    align-items: center;
+    border-radius: 10px;
+    margin-bottom: 2px;
+    transition: background 0.15s;
+    position: relative;
+}
+
+.sidebar-chat-item:hover {
+    background: var(--hover-bg);
+}
+
+.sidebar-chat-item:hover .btn-icon-tiny {
+    opacity: 1;
+}
+
+.sidebar-chat-item.active {
+    background: rgba(var(--accent-rgb), 0.15);
+    border-left: 3px solid var(--accent);
+}
+
+.sidebar-chat-link {
+    flex: 1;
+    padding: 0.55rem 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+    text-decoration: none;
+    color: inherit;
+}
+
+.sidebar-chat-link:hover {
+    opacity: 1;
+}
+
+.chat-title {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text-main);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-meta {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+}
+
+.sidebar-chat-actions {
+    display: flex;
+    gap: 0.1rem;
+    padding-right: 0.3rem;
+    flex-shrink: 0;
+}
+
+.sidebar-character-info {
+    padding: 0.75rem;
+    border-top: 1px solid var(--border-light);
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.sidebar-char-avatar img {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    object-fit: cover;
+    display: block;
+}
+
+.avatar-mini-placeholder {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--bg-surface0);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--accent);
+}
+
+.sidebar-char-name {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-main);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidebar-empty {
+    text-align: center;
+    color: var(--text-dim);
+    padding: 1.5rem 0.5rem;
+    font-size: 0.85rem;
+}
+
+.sidebar-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 199;
+}
+
+/* ============================================================
+   CHAT MAIN AREA
+   ============================================================ */
+
+.chat-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    position: relative;
+}
+
+.chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem 1rem 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    /* Без smooth на каждом фрагменте стрима (аудит п. 39):
+       автоскролл управляется в JS, плавный — только у кнопки «вниз». */
+    scroll-behavior: auto;
+}
+
+/* ============================================================
+   MESSAGES
+   ============================================================ */
+
+.message {
+    max-width: 85%;
+    animation: msgAppear 0.25s ease-out;
+}
+
+@keyframes msgAppear {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* User message — bubble, right aligned */
+.message-user {
+    align-self: flex-end;
+}
+
+.user-bubble {
+    background: var(--msg-user-bg);
+    border: 1.5px solid var(--msg-user-border);
+    border-radius: 16px 16px 4px 16px;
+    padding: 0.75rem 1rem;
+}
+
+.user-bubble .message-content {
+    font-size: 0.92rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* Bot message — block, left aligned */
+.message-bot {
+    align-self: flex-start;
+}
+
+.message-bot-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+}
+
+.message-bot-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.message-bot-avatar-placeholder {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--bg-surface0);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--accent);
+}
+
+.message-bot-name {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--accent);
+}
+
+.message-bot-body .message-content {
+    font-size: 0.92rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* Markdown rendered (аудит п. 36): переносы делает рендерер (<br>),
+   поэтому контейнер не должен ещё и сохранять \n через pre-wrap. */
+.message-content.rendered-markdown {
+    white-space: normal;
+}
+
+.rendered-markdown strong {
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.rendered-markdown em {
+    font-style: italic;
+    color: var(--text-sub1);
+}
+
+.rendered-markdown del {
+    text-decoration: line-through;
+    color: var(--text-dim);
+}
+
+.rendered-markdown a {
+    color: var(--accent);
+    text-decoration: underline;
+}
+
+.rendered-markdown .md-code {
+    font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
+    font-size: 0.86em;
+    background: var(--bg-surface0);
+    border-radius: 4px;
+    padding: 0.1em 0.35em;
+}
+
+.rendered-markdown .md-code-block {
+    background: var(--bg-crust);
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    padding: 0.6rem 0.8rem;
+    margin: 0.4rem 0;
+    overflow-x: auto;
+    white-space: pre;
+}
+
+.rendered-markdown .md-code-block code {
+    font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
+    font-size: 0.84rem;
+    color: var(--text-main);
+    background: none;
+    padding: 0;
+}
+
+.rendered-markdown .md-list {
+    margin: 0.3rem 0;
+    padding-left: 1.4rem;
+}
+
+.rendered-markdown .md-list li {
+    margin: 0.15rem 0;
+}
+
+/* Message actions */
+.message-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    margin-top: 0.4rem;
+    opacity: 0;
+    transition: opacity 0.2s;
+    flex-wrap: wrap;
+}
+
+.message:hover .message-actions {
+    opacity: 1;
+}
+
+.msg-action-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.82rem;
+    padding: 0.2rem 0.35rem;
+    border-radius: 6px;
+    transition: background 0.15s;
+    color: var(--text-dim);
+}
+
+.msg-action-btn:hover {
+    background: var(--hover-bg);
+}
+
+.msg-action-danger:hover {
+    background: rgba(var(--ctp-red-rgb), 0.15);
+}
+
+.rating-buttons {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    margin-left: 0.25rem;
+    padding-left: 0.25rem;
+    border-left: 1px solid var(--border-light);
+}
+
+.rating-btn.rating-active {
+    background: rgba(var(--accent-rgb), 0.2);
+}
+
+.rating-value {
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    min-width: 1rem;
+    text-align: center;
+    font-weight: 600;
+}
+
+.rating-positive { color: var(--ctp-green); }
+.rating-negative { color: var(--ctp-red); }
+.rating-neutral { color: var(--text-dim); }
+
+/* System message */
+.message-system {
+    align-self: center;
+    max-width: 90%;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.system-message-text {
+    font-size: 0.82rem;
+    color: var(--text-dim);
+    text-align: center;
+    padding: 0.4rem 0.8rem;
+    background: var(--bg-surface0);
+    border-radius: 8px;
+}
+
+/* Queue indicator */
+.queue-indicator {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    font-size: 0.85rem;
+    color: var(--text-dim);
+}
+
+/* ============================================================
+   CHAT INPUT AREA (будет вылизано отдельно, но база тут)
+   ============================================================ */
+
+.chat-input-area {
+    padding: 0.75rem 1rem 1rem;
+    background: var(--bg-base);
+    border-top: 1px solid var(--border-light);
+}
+
+.chat-input-wrapper {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    max-width: 800px;
+    margin: 0 auto;
+    background: var(--input-bg);
+    border: 1.5px solid var(--border-color);
+    border-radius: 16px;
+    padding: 0.4rem 0.5rem 0.4rem 1rem;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.chat-input-wrapper:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+}
+
+.chat-input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--text-main);
+    font-size: 0.95rem;
+    font-family: inherit;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
+    min-height: 24px;
+    max-height: 200px;
+    padding: 0.35rem 0;
+    overflow-y: auto;
+}
+
+.chat-input::placeholder {
+    color: var(--text-dim);
+}
+
+.chat-send-btn {
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 12px;
+    background: var(--accent);
+    color: var(--bg-crust);
+    font-size: 1.1rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    flex-shrink: 0;
+}
+
+.chat-send-btn:hover {
+    opacity: 0.85;
+    transform: scale(1.05);
+}
+
+@keyframes stopPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(var(--ctp-red-rgb), 0.4); }
+    50% { box-shadow: 0 0 0 8px rgba(var(--ctp-red-rgb), 0); }
+}

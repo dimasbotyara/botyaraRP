@@ -1,12 +1,13 @@
 import json
-import unittest
 import tempfile
+import unittest
 from unittest.mock import patch
 
 from flask import has_app_context
-from config import Config
-from models import db, User, Character, Chat, Message, SiteSettings, Ban
+
 from app import create_app
+from config import Config
+from models import Ban, Character, Chat, Message, SiteSettings, User, db
 
 
 class ChatTests(unittest.TestCase):
@@ -21,14 +22,17 @@ class ChatTests(unittest.TestCase):
             user.set_password('password')
             other = User(username='bob')
             other.set_password('password')
-            db.session.add_all([user, other]); db.session.flush()
+            db.session.add_all([user, other])
+            db.session.flush()
             public = Character(name='Public', creator_id=user.id)
             private = Character(name='Private', creator_id=other.id, is_private=True)
             second = Character(name='Second', creator_id=user.id)
-            db.session.add_all([public, private, second]); db.session.flush()
+            db.session.add_all([public, private, second])
+            db.session.flush()
             chat = Chat(user_id=user.id, character_id=public.id, title='Test')
             foreign_chat = Chat(user_id=user.id, character_id=second.id, title='Other')
-            db.session.add_all([chat, foreign_chat]); db.session.flush()
+            db.session.add_all([chat, foreign_chat])
+            db.session.flush()
             db.session.add(Message(chat_id=chat.id, role='user', content='Hello'))
             db.session.add(Message(chat_id=foreign_chat.id, role='user', content='SECRET OTHER CHAT'))
             SiteSettings.get_settings().rp_model = 'mock'
@@ -45,7 +49,7 @@ class ChatTests(unittest.TestCase):
             db.drop_all()
 
     def test_stream_context_and_persistence(self):
-        def fake_stream(*args):
+        def fake_stream(*args, **kwargs):
             self.assertTrue(has_app_context())
             yield 'Hello'
             yield ' world'
@@ -100,7 +104,9 @@ class ChatTests(unittest.TestCase):
     def test_regenerate_deletes_only_last_answer(self):
         with self.app.app_context():
             answer = Message(chat_id=self.chat_id, role='assistant', content='answer')
-            db.session.add(answer); db.session.commit(); answer_id = answer.id
+            db.session.add(answer)
+            db.session.commit()
+            answer_id = answer.id
         response = self.client.post(f'/chat/regenerate/{self.chat_id}')
         self.assertEqual(response.json['deleted_message_id'], answer_id)
         with self.app.app_context():
@@ -131,13 +137,13 @@ class ChatTests(unittest.TestCase):
         self.assertIn('Public', response.get_data(as_text=True))
 
     def test_local_redirects_only(self):
-        self.client.get('/auth/logout')
+        self.client.post('/auth/logout')
         for target, expected in [('https://evil.example/', '/'), ('//evil.example/', '/'),
                                  ('/\\evil.example/', '/'), ('/leaderboard/', '/leaderboard/')]:
             response = self.client.post('/auth/login', query_string={'next': target},
                                         data={'username': 'alice', 'password': 'password'})
             self.assertEqual(response.location, expected)
-            self.client.get('/auth/logout')
+            self.client.post('/auth/logout')
 
     def test_character_name_not_interpolated_into_javascript(self):
         with self.app.app_context():

@@ -1,11 +1,13 @@
-from flask import Blueprint, render_template, redirect, url_for, request, flash
-from flask_login import login_user, logout_user, login_required, current_user
-from models import db, User, Ban, SiteSettings
-from forms import RegisterForm, LoginForm
-from config import Config
 from datetime import datetime
 from urllib.parse import urlsplit
+
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask_login import current_user, login_required, login_user, logout_user
+
+from forms import LoginForm, RegisterForm
+from models import Ban, SiteSettings, User, db
 from services.log_service import log_activity
+from services.rate_limit import login_limiter
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
 
@@ -18,6 +20,16 @@ def check_ip_ban(ip):
         ((Ban.expires_at > now) | (Ban.is_permanent))
     ).first()
     return ban
+
+
+def safe_next_url(next_page):
+    """Только локальные пути: без //host, обратных слэшей и управляющих символов."""
+    if (next_page and next_page.startswith('/')
+            and not next_page.startswith('//') and '\\' not in next_page
+            and not any(ord(c) < 32 or ord(c) == 127 for c in next_page)
+            and not urlsplit(next_page).netloc):
+        return next_page
+    return url_for('main.index')
 
 
 @auth_bp.route('/register', methods=['GET', 'POST'])
@@ -42,15 +54,12 @@ def register():
             flash('Этот логин уже занят', 'error')
             return render_template('auth/register.html', form=form)
 
-        # Создаём пользователя
+        # Создаём пользователя. Права администратора НЕ выдаются при
+        # регистрации (аудит п. 4) — только через CLI: flask make-admin.
         user = User(username=username)
         user.set_password(password)
         user.display_name = username
         user.last_ip = ip
-
-        # Проверяем, это админ?
-        if username == Config.ADMIN_USERNAME:
-            user.is_admin = True
 
         # Устанавливаем дефолтный лимит токенов
         settings = SiteSettings.get_settings()
@@ -87,12 +96,25 @@ def login():
         username = form.username.data.strip().lower()
         password = form.password.data
 
+        # Ограничение перебора паролей (аудит п. 31): ключ IP+логин.
+        limit = current_app.config['LOGIN_ATTEMPT_LIMIT']
+        window = current_app.config['LOGIN_ATTEMPT_WINDOW']
+        rate_key = f'{ip}|{username}'
+        if login_limiter.is_limited(rate_key, limit, window):
+            retry = login_limiter.retry_after(rate_key, window)
+            flash(f'Слишком много попыток входа. Повторите через {retry} сек.', 'error')
+            log_activity(f'Лимит попыток входа: {username}', level='warn', category='auth')
+            response = render_template('auth/login.html', form=form)
+            return response, 429, {'Retry-After': str(retry)}
+
         user = User.query.filter_by(username=username).first()
         if user and user.check_password(password):
             # Проверяем бан по аккаунту
             active_ban = user.is_banned()
             if active_ban:
                 return render_template('auth/banned.html', ban=active_ban), 403
+
+            login_limiter.reset(rate_key)
 
             # Обновляем IP
             user.last_ip = ip
@@ -103,14 +125,9 @@ def login():
                 f'Вход в аккаунт: {username}',
                 level='info',
                 category='auth')
-            next_page = request.args.get('next')
-            # Only same-origin absolute paths are allowed, never //host or backslashes.
-            safe_next = (next_page and next_page.startswith('/')
-                         and not next_page.startswith('//') and '\\' not in next_page
-                         and not any(ord(c) < 32 or ord(c) == 127 for c in next_page)
-                         and not urlsplit(next_page).netloc)
-            return redirect(next_page if safe_next else url_for('main.index'))
+            return redirect(safe_next_url(request.args.get('next')))
         else:
+            login_limiter.hit(rate_key, window)
             flash('Неверный логин или пароль', 'error')
             log_activity(
                 f'Неудачная попытка входа: {username}',
@@ -120,8 +137,9 @@ def login():
     return render_template('auth/login.html', form=form)
 
 
-@auth_bp.route('/logout')
+@auth_bp.route('/logout', methods=['POST'])
 @login_required
 def logout():
+    """Выход только POST-запросом с CSRF-токеном (аудит п. 31)."""
     logout_user()
     return redirect(url_for('auth.login'))

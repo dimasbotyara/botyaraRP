@@ -1,15 +1,17 @@
-from flask import Blueprint, render_template, redirect, url_for, request, jsonify, flash
-from flask_login import login_required, current_user
-from models import db, User, Ban, SiteSettings, Character, Chat, Message
-from forms import AdminSettingsForm, BanForm, UserTokenLimitForm
-from services.llm_service import get_available_models
+import os
+import shutil
+import tempfile
 from datetime import datetime, timedelta
 from functools import wraps
-from services.log_service import log_activity
-import os
-import tempfile
-from flask import send_file, current_app
+
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
+from flask_login import current_user, login_required
+
+from forms import AdminSettingsForm
+from models import Ban, Character, Chat, Message, SiteSettings, User, character_stats_map, db
 from services.backup_service import create_backup, restore_backup
+from services.llm_service import get_available_models
+from services.log_service import log_activity
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -34,7 +36,6 @@ def index():
     active_bans = Ban.query.all()
 
     # Фильтруем активные баны
-    now = datetime.utcnow()
     active_bans = [b for b in active_bans if b.is_active()]
 
     stats = {
@@ -45,10 +46,14 @@ def index():
         'active_bans': len(active_bans),
     }
 
+    # Агрегаты персонажей одним набором запросов (аудит п. 45)
+    char_stats = character_stats_map(c.id for c in characters)
+
     return render_template('admin/index.html',
                            settings=settings,
                            users=users,
                            characters=characters,
+                           char_stats=char_stats,
                            active_bans=active_bans,
                            stats=stats)
 
@@ -59,13 +64,20 @@ def settings():
     """Настройки сайта."""
     site_settings = SiteSettings.get_settings()
 
-    # Получаем список моделей
+    # Получаем список моделей. Сохранённые значения остаются в choices,
+    # даже если LM Studio недоступна (аудит п. 29) — иначе валидация
+    # мешала бы редактировать остальные настройки.
     models = get_available_models()
-    model_choices = [('', '-- Не выбрана --')] + [(m, m) for m in models]
+
+    def build_choices(saved_value):
+        choices = [('', '-- Не выбрана --')] + [(m, m) for m in models]
+        if saved_value and saved_value not in models:
+            choices.append((saved_value, f'{saved_value} (сохранена, сейчас недоступна)'))
+        return choices
 
     form = AdminSettingsForm(obj=site_settings)
-    form.rp_model.choices = model_choices
-    form.vision_model.choices = model_choices
+    form.rp_model.choices = build_choices(site_settings.rp_model)
+    form.vision_model.choices = build_choices(site_settings.vision_model)
 
     if form.validate_on_submit():
         site_settings.site_name = form.site_name.data.strip()
@@ -76,8 +88,11 @@ def settings():
         site_settings.vision_enabled = form.vision_enabled.data
         site_settings.global_system_prompt = form.global_system_prompt.data.strip() if form.global_system_prompt.data else ''
         site_settings.default_token_limit = form.default_token_limit.data
+        site_settings.context_size = form.context_size.data
+        site_settings.max_response_tokens = form.max_response_tokens.data
 
         db.session.commit()
+        SiteSettings.invalidate_cache()
         flash('Настройки сохранены', 'success')
         return redirect(url_for('admin.settings'))
 
@@ -105,7 +120,7 @@ def users():
 def set_user_token_limit(user_id):
     """Установить лимит токенов для конкретного пользователя."""
     user = User.query.get_or_404(user_id)
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     new_limit = data.get('token_limit', 32000)
 
     try:
@@ -125,12 +140,12 @@ def set_user_token_limit(user_id):
 @admin_required
 def ban_user():
     """Забанить пользователя."""
-    data = request.get_json() if request.is_json else None
+    data = request.get_json(silent=True) if request.is_json else None
 
     if data:
-        username = data.get('username', '').strip()
-        ip_address = data.get('ip_address', '').strip()
-        reason = data.get('reason', '').strip()
+        username = str(data.get('username') or '').strip()
+        ip_address = str(data.get('ip_address') or '').strip()
+        reason = str(data.get('reason') or '').strip()
         duration = data.get('duration', '1h')
     else:
         username = request.form.get('username', '').strip()
@@ -203,7 +218,7 @@ def ban_user():
     if request.is_json:
         return jsonify({'success': True})
 
-    flash(f'Пользователь забанен', 'success')
+    flash('Пользователь забанен', 'success')
     return redirect(url_for('admin.index'))
 
 
@@ -251,12 +266,13 @@ def admin_delete_character(character_id):
 @admin_bp.route('/logs')
 @admin_required
 def logs():
-    """Страница логов."""
+    """Страница логов с пагинацией, поиском и фильтрами (аудит п. 48)."""
     from models import ActivityLog
 
     page = request.args.get('page', 1, type=int)
     category = request.args.get('category', '')
     level = request.args.get('level', '')
+    search = request.args.get('q', '').strip()
 
     query = ActivityLog.query
 
@@ -264,18 +280,23 @@ def logs():
         query = query.filter_by(category=category)
     if level:
         query = query.filter_by(level=level)
+    if search:
+        query = query.filter(ActivityLog.message.ilike(f'%{search}%'))
 
-    logs = query.order_by(ActivityLog.created_at.desc()).limit(200).all()
+    pagination = query.order_by(ActivityLog.created_at.desc()).paginate(
+        page=page, per_page=50, error_out=False)
 
     categories = ['auth', 'chat', 'character', 'admin', 'system']
     levels = ['info', 'warn', 'error', 'action']
 
     return render_template('admin/logs.html',
-                           logs=logs,
+                           logs=pagination.items,
+                           pagination=pagination,
                            categories=categories,
                            levels=levels,
                            current_category=category,
-                           current_level=level)
+                           current_level=level,
+                           current_search=search)
 
 
 @admin_bp.route('/logs/clear', methods=['POST'])
@@ -308,12 +329,17 @@ def create_backup_route():
 
         log_activity('Создан бэкап', level='action', category='admin')
 
-        return send_file(
+        response = send_file(
             backup_path,
             as_attachment=True,
             download_name=os.path.basename(backup_path),
             mimetype='application/zip'
         )
+        # Временная папка бэкапа удаляется после отправки файла,
+        # а не остаётся в /tmp навсегда (аудит п. 33).
+        backup_dir = os.path.dirname(backup_path)
+        response.call_on_close(lambda: shutil.rmtree(backup_dir, ignore_errors=True))
+        return response
     except Exception as e:
         if request.is_json:
             return jsonify({'error': str(e)}), 500
@@ -342,6 +368,7 @@ def restore_backup_route():
         success, message, stats = restore_backup(tmp.name, upload_folder)
 
         if success:
+            SiteSettings.invalidate_cache()
             log_activity(f'Бэкап восстановлен: {stats}', level='action', category='admin')
 
         return jsonify({

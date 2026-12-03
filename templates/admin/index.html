@@ -35,8 +35,9 @@
             <h2>⚙️ Управление</h2>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                 <a href="{{ url_for('admin.settings') }}" class="btn btn-primary">Настройки сайта</a>
-                <a href="{{ url_for('admin.logs') }}" class="btn btn-secondary">📋 Логи</a>
-                <a href="{{ url_for('admin.backup') }}" class="btn btn-secondary">💾 Бэкап</a>
+                <a href="{{ url_for('admin.users') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#home"></use></svg> Пользователи</a>
+                <a href="{{ url_for('admin.logs') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#chat"></use></svg> Логи</a>
+                <a href="{{ url_for('admin.backup') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg> Бэкап</a>
             </div>
         </div>
 
@@ -51,6 +52,7 @@
                 <div class="form-group">
                     <label>Или IP адрес</label>
                     <input type="text" class="form-input" id="ban-ip" placeholder="192.168.1.1">
+                    <p class="form-hint">Внимание: бан по IP затронет всех пользователей с этим адресом (общий NAT/прокси).</p>
                 </div>
                 <div class="form-group">
                     <label>Причина</label>
@@ -193,8 +195,8 @@
                                 </a>
                             </td>
                             <td>{{ '✅' if char.is_private else '❌' }}</td>
-                            <td>{{ char.total_chats }}</td>
-                            <td>{{ char.rating }}</td>
+                            <td>{{ char_stats[char.id].total_chats }}</td>
+                            <td>{{ char_stats[char.id].rating }}</td>
                             <td>
                                 <button class="btn btn-sm btn-danger"
                                         data-name="{{ char.name }}" onclick="adminDeleteCharacter({{ char.id }}, this.dataset.name)">
@@ -213,6 +215,16 @@
 
 {% block scripts %}
 <script>
+// Предзаполнение формы бана со страницы пользователей
+(function() {
+    const prefill = sessionStorage.getItem('prefillBanUsername');
+    if (prefill) {
+        sessionStorage.removeItem('prefillBanUsername');
+        const input = document.getElementById('ban-username');
+        if (input) { input.value = prefill; input.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    }
+})();
+
 function banUser() {
     const username = document.getElementById('ban-username').value.trim();
     const ip = document.getElementById('ban-ip').value.trim();
@@ -241,15 +253,17 @@ function banUser() {
 }
 
 function unbanUser(banId) {
-    if (!confirm('Снять бан?')) return;
-    fetch(`/admin/unban/${banId}`, { method: 'POST' })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                showToast('Бан снят', 'success');
-                setTimeout(() => location.reload(), 1000);
-            }
-        });
+    showConfirm('Снять бан?').then(ok => {
+        if (!ok) return;
+        fetch(`/admin/unban/${banId}`, { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    showToast('Бан снят', 'success');
+                    setTimeout(() => location.reload(), 1000);
+                }
+            });
+    });
 }
 
 function setTokenLimit(userId) {
@@ -272,17 +286,18 @@ function setTokenLimit(userId) {
 }
 
 function adminDeleteCharacter(id, name) {
-    if (!confirm(`Удалить персонажа "${name}"? Все чаты будут удалены!`)) return;
-
-    fetch(`/admin/delete_character/${id}`, { method: 'POST' })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                const row = document.getElementById(`char-row-${id}`);
-                if (row) row.remove();
-                showToast(`Персонаж "${name}" удалён`, 'success');
-            }
-        });
+    showConfirm(`Удалить персонажа "${name}"? Все чаты будут удалены!`, { danger: true, confirmText: 'Удалить' }).then(ok => {
+        if (!ok) return;
+        fetch(`/admin/delete_character/${id}`, { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    const row = document.getElementById(`char-row-${id}`);
+                    if (row) row.remove();
+                    showToast(`Персонаж "${name}" удалён`, 'success');
+                }
+            });
+    });
 }
 </script>
 {% endblock %}

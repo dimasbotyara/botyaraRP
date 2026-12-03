@@ -3,9 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}{{ site_name }}{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {# CSS разбит по компонентам (аудит п. 51). Порядок = порядок каскада,
+       прежний монолит style.css разделён без изменения итоговых стилей. #}
+    {% for css_file in ['tokens', 'base', 'buttons', 'forms', 'characters', 'chat',
+                        'settings', 'leaderboard', 'admin', 'responsive', 'chat-input',
+                        'toast', 'typing', 'profile', 'logs', 'components'] %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/' ~ css_file ~ '.css') }}">
+    {% endfor %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/icons.css') }}">
     {% if current_user.is_authenticated %}
     <style>
@@ -19,21 +26,35 @@
 </head>
 <body>
     {% if current_user.is_authenticated %}
-    <nav class="top-nav">
+    {% set endpoint = request.endpoint or '' %}
+    <nav class="top-nav" aria-label="Основная навигация">
         <div class="nav-left">
             {% block nav_left %}
             <a href="{{ url_for('main.index') }}" class="nav-brand">{{ site_name }}</a>
             {% endblock %}
         </div>
         <div class="nav-right">
-            <a href="{{ url_for('main.index') }}" class="nav-link" title="Главная"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#home"></use></svg></a>
-            <a href="{{ url_for('leaderboard.index') }}" class="nav-link" title="Лидеры"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trophy"></use></svg></a>
-            <a href="{{ url_for('settings.index') }}" class="nav-link" title="Настройки"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#settings"></use></svg></a>
+            <a href="{{ url_for('main.index') }}" class="nav-link {{ 'nav-link-active' if endpoint == 'main.index' }}"
+               {% if endpoint == 'main.index' %}aria-current="page"{% endif %}
+               aria-label="Главная" title="Главная"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#home"></use></svg></a>
+            <a href="{{ url_for('leaderboard.index') }}" class="nav-link {{ 'nav-link-active' if endpoint == 'leaderboard.index' }}"
+               {% if endpoint == 'leaderboard.index' %}aria-current="page"{% endif %}
+               aria-label="Лидеры" title="Лидеры"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trophy"></use></svg></a>
+            <a href="{{ url_for('settings.index') }}" class="nav-link {{ 'nav-link-active' if endpoint == 'settings.index' }}"
+               {% if endpoint == 'settings.index' %}aria-current="page"{% endif %}
+               aria-label="Настройки" title="Настройки"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#settings"></use></svg></a>
             {% if current_user.is_admin %}
-            <a href="{{ url_for('admin.index') }}" class="nav-link nav-admin" title="Админ-панель"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#crown"></use></svg></a>
+            <a href="{{ url_for('admin.index') }}" class="nav-link nav-admin {{ 'nav-link-active' if endpoint.startswith('admin.') }}"
+               {% if endpoint.startswith('admin.') %}aria-current="page"{% endif %}
+               aria-label="Админ-панель" title="Админ-панель"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#crown"></use></svg></a>
             {% endif %}
-            <span class="nav-user">{{ current_user.get_display_name() }}</span>
-            <a href="{{ url_for('auth.logout') }}" class="nav-link" title="Выйти"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#logout"></use></svg></a>
+            <a href="{{ url_for('profile.view', username=current_user.username) }}" class="nav-user nav-user-link"
+               {% if endpoint == 'profile.view' %}aria-current="page"{% endif %}
+               title="Мой профиль">{{ current_user.get_display_name() }}</a>
+            <form method="POST" action="{{ url_for('auth.logout') }}" class="nav-logout-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="nav-link nav-logout-btn" aria-label="Выйти" title="Выйти"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#logout"></use></svg></button>
+            </form>
         </div>
     </nav>
     {% endif %}
@@ -43,7 +64,7 @@
             {% if messages %}
                 <div class="flash-container">
                     {% for category, message in messages %}
-                        <div class="flash flash-{{ category }}">{{ message }}</div>
+                        <div class="flash flash-{{ category }}" role="status">{{ message }}</div>
                     {% endfor %}
                 </div>
             {% endif %}
