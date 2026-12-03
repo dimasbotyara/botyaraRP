@@ -9,7 +9,9 @@ from PIL import Image, ImageOps
 from forms import CharacterForm
 from models import Character, SiteSettings, db
 from services.access import ban_guard
+from services.jobs import JobCancelled, job_runner
 from services.log_service import log_activity
+from services.vision_service import generate_appearance_description
 
 character_bp = Blueprint('character', __name__, url_prefix='/character')
 
@@ -228,7 +230,11 @@ def delete(character_id):
 @character_bp.route('/generate_appearance/<int:character_id>', methods=['POST'])
 @login_required
 def generate_appearance(character_id):
-    """Генерирует описание внешности через Vision модель."""
+    """Запускает фоновую генерацию внешности через Vision (аудит п. 50).
+
+    Возвращает job_id сразу; результат и прогресс — через
+    GET /character/appearance_job/<job_id>, отмена — POST .../cancel.
+    """
     denied = ban_guard()
     if denied:
         return denied
@@ -249,12 +255,54 @@ def generate_appearance(character_id):
     if not os.path.exists(image_path):
         return jsonify({'error': 'Файл аватарки не найден'}), 404
 
-    from services.vision_service import generate_appearance_description
-    success, result = generate_appearance_description(image_path)
+    # Одна активная задача на персонажа: повторный клик не плодит потоки
+    existing = job_runner.find_running('vision', current_user.id, character_id=character_id)
+    if existing:
+        return jsonify({'job_id': existing.id, 'status': existing.status}), 202
 
-    if success:
-        character.appearance = result
-        db.session.commit()
-        return jsonify({'success': True, 'appearance': result})
-    else:
-        return jsonify({'error': result}), 500
+    app = current_app._get_current_object()
+    user_id = current_user.id
+
+    def run_vision(cancel_flag):
+        with app.app_context():
+            success, result = generate_appearance_description(image_path, cancel_flag=cancel_flag)
+            if cancel_flag.is_set():
+                raise JobCancelled()
+            if not success:
+                raise RuntimeError(result)
+            char = db.session.get(Character, character_id)
+            if char:
+                char.appearance = result
+                db.session.commit()
+            return {'appearance': result}
+
+    job = job_runner.start('vision', user_id, run_vision, meta={'character_id': character_id})
+    return jsonify({'job_id': job.id, 'status': job.status}), 202
+
+
+def _get_own_job_or_404(job_id):
+    job = job_runner.get(job_id)
+    if not job:
+        return None, (jsonify({'error': 'Задача не найдена'}), 404)
+    if job.user_id != current_user.id and not current_user.is_admin:
+        return None, (jsonify({'error': 'Нет прав'}), 403)
+    return job, None
+
+
+@character_bp.route('/appearance_job/<job_id>')
+@login_required
+def appearance_job_status(job_id):
+    job, error = _get_own_job_or_404(job_id)
+    if error:
+        return error
+    return jsonify(job.snapshot())
+
+
+@character_bp.route('/appearance_job/<job_id>/cancel', methods=['POST'])
+@login_required
+def appearance_job_cancel(job_id):
+    job, error = _get_own_job_or_404(job_id)
+    if error:
+        return error
+    job_runner.cancel(job.id)
+    return jsonify({'success': True})

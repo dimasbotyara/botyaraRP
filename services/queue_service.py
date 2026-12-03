@@ -1,5 +1,12 @@
+import logging
+import os
+import sqlite3
 import threading
+import time
 from collections import OrderedDict
+from contextlib import contextmanager
+
+logger = logging.getLogger(__name__)
 
 
 class GenerationQueue:
@@ -7,10 +14,9 @@ class GenerationQueue:
     Глобальная очередь генерации.
     Гарантирует что одновременно идёт только одна генерация.
 
-    ВАЖНО (аудит п. 21): очередь живёт в памяти процесса. Приложение
-    должно запускаться ОДНИМ процессом (serve.py/waitress, пул потоков);
-    несколько воркеров/процессов сломают общие параллелизм и отмену.
-    Для масштабирования нужна внешняя очередь (Redis/RQ и т.п.).
+    In-memory вариант: используется в тестах и как запасной, когда
+    база не SQLite. Для приложения create_app подключает
+    SqliteGenerationQueue — общую для нескольких процессов (аудит п. 21).
     Все операции над состоянием выполняются под общим lock.
     """
     def __init__(self):
@@ -92,5 +98,192 @@ class GenerationQueue:
             return len(self._queue)
 
 
+class SqliteGenerationQueue:
+    """Очередь генерации, общая для нескольких процессов (аудит п. 21).
+
+    Состояние хранится в отдельном SQLite-файле (не в основной базе —
+    очередь эфемерна и не должна попадать в бэкапы). Записи меняются
+    короткими транзакциями BEGIN IMMEDIATE, поэтому взаимное исключение
+    и отмена работают между любыми процессами на этой машине.
+
+    Интерфейс совпадает с GenerationQueue: enqueue возвращает
+    (ready_event, cancel_flag), которые выставляет фоновый poller.
+    Зависшие задачи умершего процесса убираются по протухшему heartbeat.
+    """
+
+    POLL_INTERVAL = 0.25
+    STALE_AFTER = 10.0
+
+    def __init__(self, db_path):
+        self.db_path = db_path
+        os.makedirs(os.path.dirname(db_path) or '.', exist_ok=True)
+        self._pollers = {}  # task_id -> stop event
+        self._pollers_lock = threading.Lock()
+        with self._connect() as conn:
+            conn.execute('PRAGMA journal_mode=WAL')
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS generation_queue (
+                    task_id TEXT PRIMARY KEY,
+                    status TEXT NOT NULL DEFAULT 'queued',
+                    cancel_requested INTEGER NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL,
+                    heartbeat REAL NOT NULL
+                )
+            ''')
+
+    @contextmanager
+    def _connect(self):
+        # Контекст sqlite3 сам по себе не закрывает соединение —
+        # закрываем явно, коммитим/откатываем транзакцию.
+        conn = sqlite3.connect(self.db_path, timeout=15)
+        conn.row_factory = sqlite3.Row
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def _promote(self, conn):
+        """Продвигает следующую задачу, если нет живого исполнителя.
+        Вызывается внутри транзакции BEGIN IMMEDIATE."""
+        now = time.time()
+        running = conn.execute(
+            "SELECT task_id, heartbeat FROM generation_queue WHERE status='running'").fetchone()
+        if running:
+            if now - running['heartbeat'] <= self.STALE_AFTER:
+                return None
+            # Исполнитель умер — убираем зависшую задачу
+            conn.execute('DELETE FROM generation_queue WHERE task_id=?', (running['task_id'],))
+            logger.warning('Очередь: убрана зависшая задача %s (протух heartbeat)', running['task_id'])
+        next_task = conn.execute(
+            "SELECT task_id FROM generation_queue WHERE status='queued' "
+            "ORDER BY created_at, task_id LIMIT 1").fetchone()
+        if next_task:
+            conn.execute(
+                "UPDATE generation_queue SET status='running', heartbeat=? WHERE task_id=?",
+                (now, next_task['task_id']))
+            return next_task['task_id']
+        return None
+
+    def enqueue(self, task_id):
+        ready_event = threading.Event()
+        cancel_flag = threading.Event()
+        stop = threading.Event()
+
+        with self._connect() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            now = time.time()
+            conn.execute(
+                'INSERT OR REPLACE INTO generation_queue (task_id, status, cancel_requested, created_at, heartbeat) '
+                "VALUES (?, 'queued', 0, ?, ?)", (task_id, now, now))
+            promoted = self._promote(conn)
+        if promoted == task_id:
+            ready_event.set()
+
+        with self._pollers_lock:
+            self._pollers[task_id] = stop
+
+        def poll():
+            while not stop.wait(self.POLL_INTERVAL):
+                if stop.is_set():
+                    return
+                try:
+                    with self._connect() as conn:
+                        conn.execute('BEGIN IMMEDIATE')
+                        row = conn.execute(
+                            'SELECT status, cancel_requested FROM generation_queue WHERE task_id=?',
+                            (task_id,)).fetchone()
+                        if row is None:
+                            return
+                        if row['cancel_requested']:
+                            cancel_flag.set()
+                        if row['status'] == 'running':
+                            ready_event.set()
+                            conn.execute(
+                                'UPDATE generation_queue SET heartbeat=? WHERE task_id=?',
+                                (time.time(), task_id))
+                        else:
+                            # На случай смерти исполнителя продвигаем очередь сами
+                            self._promote(conn)
+                except sqlite3.Error:
+                    if stop.is_set():
+                        return
+                    logger.exception('Очередь: ошибка опроса задачи %s', task_id)
+
+        threading.Thread(target=poll, daemon=True, name=f'queue-poll-{task_id[:16]}').start()
+        return ready_event, cancel_flag
+
+    def dequeue(self, task_id):
+        with self._pollers_lock:
+            stop = self._pollers.pop(task_id, None)
+        if stop:
+            stop.set()
+        with self._connect() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            conn.execute('DELETE FROM generation_queue WHERE task_id=?', (task_id,))
+            self._promote(conn)
+
+    def get_position(self, task_id):
+        with self._connect() as conn:
+            row = conn.execute(
+                'SELECT status, created_at FROM generation_queue WHERE task_id=?',
+                (task_id,)).fetchone()
+            if row is None:
+                return -1
+            if row['status'] == 'running':
+                return 0
+            ahead = conn.execute(
+                "SELECT COUNT(*) FROM generation_queue WHERE status='queued' "
+                'AND (created_at < ? OR (created_at = ? AND task_id < ?))',
+                (row['created_at'], row['created_at'], task_id)).fetchone()[0]
+            return ahead + 1
+
+    def cancel(self, task_id):
+        with self._connect() as conn:
+            cursor = conn.execute(
+                'UPDATE generation_queue SET cancel_requested=1 WHERE task_id=?', (task_id,))
+            return cursor.rowcount > 0
+
+    def cancel_by_prefix(self, prefix):
+        # substr вместо LIKE: '_' в префиксе не должен быть джокером
+        with self._connect() as conn:
+            cursor = conn.execute(
+                'UPDATE generation_queue SET cancel_requested=1 WHERE substr(task_id, 1, ?) = ?',
+                (len(prefix), prefix))
+            return cursor.rowcount
+
+    def is_cancelled(self, task_id):
+        with self._connect() as conn:
+            row = conn.execute(
+                'SELECT cancel_requested FROM generation_queue WHERE task_id=?',
+                (task_id,)).fetchone()
+            return bool(row and row['cancel_requested'])
+
+    def queue_size(self):
+        with self._connect() as conn:
+            return conn.execute(
+                "SELECT COUNT(*) FROM generation_queue WHERE status='queued'").fetchone()[0]
+
+
+class _QueueProxy:
+    """Глобальная точка доступа: бэкенд выбирается при создании приложения.
+
+    По умолчанию — память (тесты, запасной вариант); create_app
+    переключает на SQLite-очередь для общей работы нескольких процессов.
+    """
+
+    def __init__(self):
+        self._backend = GenerationQueue()
+
+    def configure(self, backend):
+        self._backend = backend
+
+    def __getattr__(self, name):
+        return getattr(self._backend, name)
+
+
 # Глобальный экземпляр
-generation_queue = GenerationQueue()
+generation_queue = _QueueProxy()

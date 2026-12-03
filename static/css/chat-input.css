@@ -1,0 +1,241 @@
+/* Поле ввода чата: расширенные стили и мобильные фиксы (аудит п. 51: CSS разбит по компонентам).
+   Порядок подключения задан в templates/base.html — не менять. */
+
+/* ============================================================
+   ИДЕАЛЬНОЕ ТЕКСТОВОЕ ПОЛЕ ВВОДА
+   Переопределяет базовые стили chat-input для максимального качества
+   ============================================================ */
+
+/* Контейнер поля: прижат к низу, не прыгает */
+.chat-input-area {
+    padding: 0.6rem 1rem 0.85rem;
+    background: var(--bg-base);
+    border-top: 1px solid var(--border-light);
+    flex-shrink: 0;
+    /* Фикс для iOS Safari: поле не уезжает за клавиатуру */
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+}
+
+/* Обёртка: скруглённый контейнер с рамкой */
+.chat-input-wrapper {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    max-width: 800px;
+    margin: 0 auto;
+    background: var(--input-bg);
+    border: 1.5px solid var(--border-color);
+    border-radius: 20px;
+    padding: 6px 6px 6px 16px;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    position: relative;
+}
+
+/* Фокус: акцентная рамка + мягкое свечение */
+.chat-input-wrapper:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1),
+                0 2px 12px rgba(var(--accent-rgb), 0.06);
+}
+
+/* Само текстовое поле */
+.chat-input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--text-main);
+    font-size: 0.95rem;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, Oxygen, Ubuntu, sans-serif;
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: 0.01em;
+    resize: none;
+    outline: none;
+    min-height: 24px;
+    max-height: 200px;
+    padding: 7px 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    /* Гладкий скролл внутри поля */
+    scroll-behavior: smooth;
+    /* Убираем стандартные стили textarea */
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+}
+
+/* Placeholder: мягкий цвет, не раздражает */
+.chat-input::placeholder {
+    color: var(--text-dim);
+    font-weight: 400;
+    opacity: 0.7;
+    transition: opacity 0.2s;
+}
+
+/* При фокусе placeholder бледнеет ещё */
+.chat-input:focus::placeholder {
+    opacity: 0.4;
+}
+
+/* Скроллбар внутри textarea — тонкий */
+.chat-input::-webkit-scrollbar {
+    width: 4px;
+}
+
+.chat-input::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.chat-input::-webkit-scrollbar-thumb {
+    background: var(--bg-surface2);
+    border-radius: 2px;
+}
+
+/* Кнопка отправки */
+.chat-send-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+    border: none;
+    border-radius: 14px;
+    background: var(--accent);
+    color: var(--bg-crust);
+    font-size: 1.05rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    /* Убираем дёргание при анимации */
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
+}
+
+.chat-send-btn:hover {
+    opacity: 0.85;
+    transform: translateZ(0) scale(1.06);
+}
+
+.chat-send-btn:active {
+    transform: translateZ(0) scale(0.95);
+}
+
+/* Стрелка отправки — фикс центрирования */
+#send-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    /* Мелкая подгонка чтобы стрелка была визуально по центру */
+    margin-left: 1px;
+    margin-top: -1px;
+}
+
+/* Кнопка стоп — красная пульсация */
+.chat-send-btn.stop-btn {
+    background: var(--ctp-red);
+    animation: stopPulse 1.5s ease-in-out infinite;
+}
+
+.chat-send-btn.stop-btn:hover {
+    opacity: 0.9;
+}
+
+.chat-send-btn.stop-btn #send-icon {
+    margin: 0;
+    font-size: 1rem;
+}
+
+@keyframes stopPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(var(--ctp-red-rgb), 0.35); }
+    50% { box-shadow: 0 0 0 6px rgba(var(--ctp-red-rgb), 0); }
+}
+
+/* ============================================================
+   МОБИЛЬНЫЕ УЛУЧШЕНИЯ ДЛЯ ПОЛЯ ВВОДА
+   ============================================================ */
+
+@media (max-width: 768px) {
+    .chat-input-area {
+        padding: 0.5rem 0.5rem 0.65rem;
+    }
+
+    .chat-input-wrapper {
+        border-radius: 18px;
+        padding: 5px 5px 5px 14px;
+        gap: 0.4rem;
+    }
+
+    .chat-input {
+        font-size: 1rem;
+        /* 16px чтобы iOS не зумил при фокусе! */
+        padding: 6px 0;
+        min-height: 22px;
+    }
+
+    .chat-send-btn {
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
+        min-height: 36px;
+        border-radius: 12px;
+        font-size: 1rem;
+    }
+}
+
+@media (max-width: 380px) {
+    .chat-input-wrapper {
+        border-radius: 16px;
+        padding: 4px 4px 4px 12px;
+    }
+
+    .chat-send-btn {
+        width: 34px;
+        height: 34px;
+        min-width: 34px;
+        min-height: 34px;
+        border-radius: 10px;
+    }
+}
+
+/* Safe area для устройств с чёлкой */
+@supports (padding: env(safe-area-inset-bottom)) {
+    .chat-input-area {
+        padding-bottom: calc(0.65rem + env(safe-area-inset-bottom));
+    }
+
+    @media (max-width: 768px) {
+        .chat-input-area {
+            padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+        }
+    }
+}
+
+/* ============================================================
+   ФИКС: iOS Safari visual viewport resize
+   Когда открывается клавиатура, поле не уезжает
+   ============================================================ */
+
+@supports (-webkit-touch-callout: none) {
+    /* iOS only */
+    .chat-layout {
+        height: -webkit-fill-available;
+    }
+
+    .chat-main {
+        height: 100%;
+    }
+}
+
+/* Дополнительная подсветка при фокусе (для JS-класса) */
+.chat-input-wrapper.input-focused {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1),
+                0 2px 12px rgba(var(--accent-rgb), 0.06);
+}

@@ -4,6 +4,7 @@ import os
 import click
 from flask import Flask, jsonify
 from flask_login import LoginManager
+from flask_migrate import Migrate, stamp, upgrade
 from flask_wtf import CSRFProtect
 from sqlalchemy import inspect, text
 
@@ -16,10 +17,12 @@ login_manager.login_message = 'Пожалуйста, войдите в акка�
 login_manager.login_message_category = 'info'
 
 csrf = CSRFProtect()
+migrate = Migrate()
 
-# Колонки, добавленные после первого релиза: create_all() не меняет
-# существующие таблицы, поэтому недостающие колонки добавляем сами.
-# Полноценные миграции (Alembic) — отдельная задача аудита (п. 47).
+# Колонки, добавленные до появления миграций Alembic. Нужны только для
+# перевода старых баз (созданных через create_all) под управление
+# миграциями: недостающие колонки дополняются, затем база помечается
+# текущей ревизией (stamp). Дальнейшие изменения схемы — через миграции.
 _SCHEMA_ADDITIONS = {
     'site_settings': {
         'context_size': 'INTEGER DEFAULT 8000',
@@ -32,18 +35,38 @@ _SCHEMA_ADDITIONS = {
 
 
 def ensure_schema():
-    """Добавляет недостающие колонки в существующую SQLite-базу."""
+    """Добавляет недостающие колонки в старую SQLite-базу (до миграций)."""
     inspector = inspect(db.engine)
     tables = set(inspector.get_table_names())
     for table, columns in _SCHEMA_ADDITIONS.items():
         if table not in tables:
-            continue  # create_all уже создал таблицу со всеми колонками
+            continue
         existing = {c['name'] for c in inspector.get_columns(table)}
         for name, ddl in columns.items():
             if name not in existing:
                 db.session.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {ddl}'))
                 logging.getLogger(__name__).info('Схема: добавлена колонка %s.%s', table, name)
     db.session.commit()
+
+
+def init_schema(app):
+    """Схема БД через миграции Alembic (аудит п. 47).
+
+    - свежая база: применяем все миграции (upgrade);
+    - старая база без alembic_version (создана create_all до миграций):
+      дополняем известные колонки и помечаем текущей ревизией (stamp);
+    - база под управлением миграций: применяем новые миграции.
+
+    Выполняется автоматически при старте, вручную — `flask db upgrade`.
+    """
+    with app.app_context():
+        tables = set(inspect(db.engine).get_table_names())
+        if tables and 'alembic_version' not in tables:
+            ensure_schema()
+            stamp(revision='head')
+            logging.getLogger(__name__).info('Схема: существующая база взята под управление миграций (stamp head)')
+        else:
+            upgrade()
 
 
 def create_app():
@@ -62,6 +85,9 @@ def create_app():
 
     db.init_app(app)
     login_manager.init_app(app)
+    # render_as_batch: SQLite не умеет многие ALTER — Alembic будет
+    # пересоздавать таблицы через batch-операции.
+    migrate.init_app(app, db, render_as_batch=True)
     # Общая CSRF-защита для всех изменяющих запросов, включая JSON/fetch
     # (аудит п. 6). Токен доступен шаблонам через csrf_token() и уходит
     # в fetch заголовком X-CSRFToken (см. static/js/main.js).
@@ -116,11 +142,22 @@ def create_app():
                 'site_settings': None,
             }
 
+    init_schema(app)
     with app.app_context():
-        db.create_all()
-        ensure_schema()
         # Инициализируем настройки сайта если их нет
         SiteSettings.get_settings()
+
+    # Очередь генерации, общая для нескольких процессов (аудит п. 21):
+    # отдельный SQLite-файл рядом с основной базой (в бэкапы не попадает).
+    uri = app.config['SQLALCHEMY_DATABASE_URI']
+    if uri.startswith('sqlite:///'):
+        from services.queue_service import SqliteGenerationQueue, generation_queue
+        db_path = uri.replace('sqlite:///', '', 1)
+        queue_path = os.path.join(os.path.dirname(db_path) or '.', 'queue.db')
+        generation_queue.configure(SqliteGenerationQueue(queue_path))
+    else:
+        logging.getLogger(__name__).warning(
+            'База не SQLite: очередь генерации работает в памяти одного процесса')
 
     register_cli(app)
     return app

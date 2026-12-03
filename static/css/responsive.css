@@ -1,0 +1,300 @@
+/* Мобильная адаптация, safe area, утилиты (аудит п. 51: CSS разбит по компонентам).
+   Порядок подключения задан в templates/base.html — не менять. */
+
+/* ============================================================
+   MOBILE RESPONSIVE
+   ============================================================ */
+
+/* Tablets */
+@media (max-width: 900px) {
+    .form-layout {
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .form-column-avatar {
+        width: 180px;
+    }
+
+    .avatar-upload-area {
+        width: 180px;
+        height: 180px;
+    }
+
+    .form-column-fields {
+        width: 100%;
+    }
+
+    .characters-grid {
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    }
+
+    .character-avatar {
+        width: 80px;
+        height: 80px;
+    }
+
+    .character-avatar-placeholder {
+        width: 80px;
+        height: 80px;
+        font-size: 1.8rem;
+    }
+}
+
+/* Mobile */
+@media (max-width: 768px) {
+    html {
+        font-size: 15px;
+    }
+
+    .top-nav {
+        padding: 0 0.75rem;
+        height: 50px;
+    }
+
+    .nav-user {
+        display: none;
+    }
+
+    .nav-link {
+        font-size: 1.1rem;
+        padding: 0.3rem;
+    }
+
+    .sidebar-toggle {
+        display: flex;
+    }
+
+    /* Sidebar — мобильная версия (оверлей) */
+    .chat-sidebar {
+        position: fixed;
+        top: 50px;
+        left: 0;
+        bottom: 0;
+        z-index: 200;
+        transform: translateX(-100%);
+        transition: transform 0.3s ease;
+        width: 280px;
+        box-shadow: 4px 0 24px rgba(0, 0, 0, 0.3);
+    }
+
+    .chat-sidebar.open {
+        transform: translateX(0);
+    }
+
+    .sidebar-overlay.open {
+        display: block;
+    }
+
+    .chat-layout {
+        height: calc(100vh - 50px);
+    }
+
+    .page-container {
+        padding: 1rem 0.75rem 2rem;
+    }
+
+    .page-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+
+    h1 {
+        font-size: 1.4rem;
+    }
+
+    /* Карточки */
+    .characters-grid {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }
+
+    .character-card-link {
+        padding: 0.75rem;
+        gap: 0.75rem;
+    }
+
+    .character-avatar {
+        width: 72px;
+        height: 72px;
+        border-radius: 10px;
+    }
+
+    .character-avatar-placeholder {
+        width: 72px;
+        height: 72px;
+        font-size: 1.6rem;
+        border-radius: 10px;
+    }
+
+    .character-actions {
+        opacity: 1;
+    }
+
+    /* Чат */
+    .chat-messages {
+        padding: 0.75rem 0.6rem 0.5rem;
+        gap: 0.6rem;
+    }
+
+    .message {
+        max-width: 92%;
+    }
+
+    .user-bubble {
+        padding: 0.6rem 0.85rem;
+        border-radius: 14px 14px 4px 14px;
+    }
+
+    .message-actions {
+        opacity: 1;
+    }
+
+    /* Инпут чата на мобилке */
+    .chat-input-area {
+        padding: 0.5rem 0.6rem 0.75rem;
+    }
+
+    .chat-input-wrapper {
+        border-radius: 14px;
+        padding: 0.3rem 0.4rem 0.3rem 0.85rem;
+    }
+
+    .chat-input {
+        font-size: 1rem;
+    }
+
+    .chat-send-btn {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+    }
+
+    /* Настройки */
+    .color-picker-grid {
+        grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+        gap: 0.4rem;
+    }
+
+    .color-swatch {
+        height: 30px;
+    }
+
+    /* Формы */
+    .form-row {
+        flex-direction: column;
+        gap: 0;
+    }
+
+    /* Таблицы */
+    .leaderboard-table,
+    .admin-table {
+        font-size: 0.8rem;
+    }
+
+    .leaderboard-table th,
+    .leaderboard-table td,
+    .admin-table th,
+    .admin-table td {
+        padding: 0.4rem 0.5rem;
+    }
+
+    .admin-stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .stat-value {
+        font-size: 1.4rem;
+    }
+
+    .leaderboard-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .sort-buttons {
+        width: 100%;
+    }
+
+    .sort-buttons .btn {
+        flex: 1;
+        text-align: center;
+    }
+}
+
+/* Small phones */
+@media (max-width: 380px) {
+    html {
+        font-size: 14px;
+    }
+
+    .top-nav {
+        padding: 0 0.5rem;
+    }
+
+    .nav-right {
+        gap: 0.25rem;
+    }
+
+    .chat-sidebar {
+        width: 260px;
+    }
+
+    .character-avatar {
+        width: 60px;
+        height: 60px;
+    }
+
+    .character-avatar-placeholder {
+        width: 60px;
+        height: 60px;
+        font-size: 1.3rem;
+    }
+
+    .admin-stats {
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+    }
+}
+
+/* ============================================================
+   SAFE AREA (notch devices)
+   ============================================================ */
+
+@supports (padding: env(safe-area-inset-bottom)) {
+    .chat-input-area {
+        padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    }
+
+    .top-nav {
+        padding-left: calc(0.75rem + env(safe-area-inset-left));
+        padding-right: calc(0.75rem + env(safe-area-inset-right));
+    }
+}
+
+/* ============================================================
+   UTILITY
+   ============================================================ */
+
+.hidden {
+    display: none !important;
+}
+
+/* Prevent body scroll when sidebar is open on mobile */
+body.sidebar-open {
+    overflow: hidden;
+}
+
+/* Smooth transitions for theme switching */
+body,
+.top-nav,
+.chat-sidebar,
+.chat-input-area,
+.settings-section,
+.admin-section,
+.leaderboard-section,
+.character-card,
+.auth-card {
+    transition: background-color 0.3s ease, border-color 0.3s ease, color 0.2s ease;
+}

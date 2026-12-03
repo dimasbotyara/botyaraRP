@@ -1,0 +1,115 @@
+/* Лидерборд (аудит п. 51: CSS разбит по компонентам).
+   Порядок подключения задан в templates/base.html — не менять. */
+
+/* ============================================================
+   LEADERBOARD
+   ============================================================ */
+
+.leaderboard-section {
+    background: var(--bg-mantle);
+    border: 1px solid var(--border-light);
+    border-radius: 14px;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+}
+
+.leaderboard-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.sort-buttons {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.leaderboard-table-wrapper {
+    overflow-x: auto;
+}
+
+.leaderboard-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+}
+
+.leaderboard-table th {
+    text-align: left;
+    padding: 0.6rem 0.75rem;
+    border-bottom: 2px solid var(--border-color);
+    color: var(--text-dim);
+    font-weight: 600;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+}
+
+.leaderboard-table td {
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid var(--border-light);
+    vertical-align: middle;
+}
+
+.leaderboard-table tbody tr:hover {
+    background: var(--hover-bg);
+}
+
+.col-rank {
+    width: 3rem;
+    text-align: center !important;
+}
+
+.col-num {
+    text-align: right !important;
+    white-space: nowrap;
+}
+
+.col-date {
+    white-space: nowrap;
+}
+
+.lb-username {
+    font-weight: 600;
+}
+
+.lb-login {
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    margin-left: 0.3rem;
+}
+
+.lb-character {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.lb-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.lb-avatar-placeholder {
+    background: var(--bg-surface0);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.8rem;
+    color: var(--accent);
+}
+
+.empty-row {
+    text-align: center;
+    color: var(--text-dim);
+    padding: 2rem !important;
+}

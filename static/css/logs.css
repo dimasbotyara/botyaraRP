@@ -1,0 +1,107 @@
+/* Логи (админка) (аудит п. 51: CSS разбит по компонентам).
+   Порядок подключения задан в templates/base.html — не менять. */
+
+/* ============================================================
+   ЛОГИ (АДМИНКА)
+   ============================================================ */
+
+.logs-container {
+    background: var(--bg-mantle);
+    border: 1px solid var(--border-light);
+    border-radius: 14px;
+    padding: 1.25rem;
+    max-height: 500px;
+    overflow-y: auto;
+}
+
+.log-entry {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border-light);
+    font-size: 0.82rem;
+    align-items: flex-start;
+}
+
+.log-entry:last-child {
+    border-bottom: none;
+}
+
+.log-time {
+    color: var(--text-dim);
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-family: monospace;
+    font-size: 0.78rem;
+}
+
+.log-level {
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    flex-shrink: 0;
+}
+
+.log-level-info {
+    background: rgba(var(--ctp-blue-rgb), 0.15);
+    color: var(--ctp-blue);
+}
+
+.log-level-warn {
+    background: rgba(var(--ctp-yellow-rgb), 0.15);
+    color: var(--ctp-yellow);
+}
+
+.log-level-error {
+    background: rgba(var(--ctp-red-rgb), 0.15);
+    color: var(--ctp-red);
+}
+
+.log-level-action {
+    background: rgba(var(--ctp-green-rgb), 0.15);
+    color: var(--ctp-green);
+}
+
+.log-message {
+    color: var(--text-main);
+    flex: 1;
+    word-break: break-word;
+}
+
+.log-user {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.logs-toolbar {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+@media (max-width: 768px) {
+    .profile-header {
+        flex-direction: column;
+        text-align: center;
+    }
+
+    .profile-stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .profile-characters-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Показываем действия на устройствах без hover и при клавиатурном фокусе. */
+@media (hover: none) {
+    .message-actions, .btn-icon-tiny, .character-actions { opacity: 1; }
+}
+.message:focus-within .message-actions,
+.sidebar-chat-item:focus-within .btn-icon-tiny,
+.character-card:focus-within .character-actions { opacity: 1; }

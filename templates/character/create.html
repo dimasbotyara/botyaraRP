@@ -52,9 +52,9 @@
                         Загрузите аватарку, чтобы сгенерировать внешность
                         {% endif %}
                     </p>
-                    <div class="vision-loading" id="vision-loading" style="display: none;">
-                        <div class="spinner"></div>
-                        <span>Генерация внешности...</span>
+                    <div class="vision-loading" id="vision-loading" style="display: none;" role="status">
+                        <div class="spinner" aria-hidden="true"></div>
+                        <span id="vision-progress-text">Генерация внешности...</span>
                         <button type="button" class="btn btn-sm btn-danger" onclick="cancelAppearanceGeneration()">
                             Отмена
                         </button>
@@ -209,7 +209,9 @@ function showPreview(file) {
 // ГЕНЕРАЦИЯ ВНЕШНОСТИ ЧЕРЕЗ VISION
 // ============================================================
 
-let appearanceAbortController = null;
+// Фоновая задача vision (аудит п. 50): запуск -> опрос статуса -> отмена.
+let appearanceJobId = null;
+let appearancePollTimer = null;
 
 function generateAppearance() {
     {% if editing and character %}
@@ -223,62 +225,70 @@ function generateAppearance() {
     const loading = document.getElementById('vision-loading');
     const form = document.getElementById('character-form');
     const appearanceField = document.getElementById('appearance');
+    const progressText = document.getElementById('vision-progress-text');
 
-    // Скрываем кнопку, показываем загрузку
     btn.style.display = 'none';
     loading.style.display = 'flex';
 
-    // Блокируем форму
     const inputs = form.querySelectorAll('input, textarea, select, button[type="submit"]');
     inputs.forEach(i => i.disabled = true);
 
-    appearanceAbortController = new AbortController();
-
-    fetch(`/character/generate_appearance/${characterId}`, {
-        method: 'POST',
-        signal: appearanceAbortController.signal
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data.success) {
-            const currentText = appearanceField.value.trim();
-
-            if (currentText) {
-                // Если уже есть текст — дописываем через 2 отступа
-                appearanceField.value = currentText + '\n\n' + data.appearance;
-            } else {
-                // Если пусто — просто вставляем
-                appearanceField.value = data.appearance;
-            }
-        } else {
-            showToast('Ошибка: ' + (data.error || 'Неизвестная ошибка'), 'error', 5000);
-        }
-    })
-    .catch(err => {
-        if (err.name !== 'AbortError') {
-            showToast('Ошибка генерации: ' + err.message, 'error', 5000);
-        }
-    })
-    .finally(() => {
+    function finish() {
+        clearTimeout(appearancePollTimer);
+        appearanceJobId = null;
         btn.style.display = 'block';
         loading.style.display = 'none';
         inputs.forEach(i => i.disabled = false);
-        appearanceAbortController = null;
-
-        // Если аватар ещё не загружен на сервер (новый файл выбран),
-        // кнопка всё равно активна
         if (generateBtn) {
             const currentPreview = document.getElementById('avatar-preview');
             if (currentPreview && currentPreview.tagName !== 'IMG') {
                 generateBtn.disabled = true;
             }
         }
-    });
+    }
+
+    function applyResult(result) {
+        const currentText = appearanceField.value.trim();
+        appearanceField.value = currentText ? currentText + '\n\n' + result.appearance : result.appearance;
+        showToast('Внешность сгенерирована', 'success');
+    }
+
+    function poll() {
+        if (!appearanceJobId) return;
+        fetch(`/character/appearance_job/${appearanceJobId}`)
+            .then(r => { if (!r.ok) throw new Error('Задача не найдена'); return r.json(); })
+            .then(job => {
+                if (job.status === 'running') {
+                    if (progressText) progressText.textContent = `Генерация внешности... ${Math.round(job.elapsed)}с`;
+                    appearancePollTimer = setTimeout(poll, 1000);
+                    return;
+                }
+                if (job.status === 'done' && job.result) applyResult(job.result);
+                else if (job.status === 'cancelled') showToast('Генерация отменена', 'info');
+                else showToast('Ошибка: ' + (job.error || 'Неизвестная ошибка'), 'error', 5000);
+                finish();
+            })
+            .catch(err => {
+                showToast('Ошибка: ' + err.message, 'error', 5000);
+                finish();
+            });
+    }
+
+    fetch(`/character/generate_appearance/${characterId}`, { method: 'POST' })
+        .then(async r => { const d = await r.json(); if (!r.ok && !d.job_id) throw new Error(d.error || 'Ошибка запуска'); return d; })
+        .then(data => {
+            appearanceJobId = data.job_id;
+            poll();
+        })
+        .catch(err => {
+            showToast('Ошибка генерации: ' + err.message, 'error', 5000);
+            finish();
+        });
 }
 
 function cancelAppearanceGeneration() {
-    if (appearanceAbortController) {
-        appearanceAbortController.abort();
+    if (appearanceJobId) {
+        fetch(`/character/appearance_job/${appearanceJobId}/cancel`, { method: 'POST' });
     }
 }
 </script>
