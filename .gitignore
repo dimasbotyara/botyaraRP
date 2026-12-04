@@ -34,6 +34,10 @@ static/uploads/
 config.local.py
 *.secret
 
+# ===== Список администраторов (создаётся автоматически при запуске) =====
+admins.txt
+admins.txt.tmp
+
 # ===== Логи =====
 *.log
 logs/

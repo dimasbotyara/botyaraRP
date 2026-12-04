@@ -109,6 +109,7 @@ function saveSetting(field, value) {
             }
             if (field === 'theme') {
                 document.documentElement.setAttribute('data-theme', value);
+                syncThemeColor();
             }
             if (field === 'accent_color') {
                 document.documentElement.style.setProperty('--accent', 'var(--ctp-' + value + ')');

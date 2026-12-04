@@ -74,6 +74,11 @@ def main():
 
     from config import Config
     Config.UPLOAD_FOLDER = os.path.join(tmp, 'uploads')
+    # admins.txt — во временную папку, demo в списке: файловый источник
+    # прав не должен снимать админку с сид-пользователя.
+    Config.ADMINS_FILE = os.path.join(tmp, 'admins.txt')
+    with open(Config.ADMINS_FILE, 'w', encoding='utf-8') as f:
+        f.write('demo\n')
     from app import create_app
     app = create_app()
     ids = seed(app)

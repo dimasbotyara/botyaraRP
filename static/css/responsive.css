@@ -43,55 +43,95 @@
 
 /* Mobile */
 @media (max-width: 768px) {
+    :root {
+        --nav-h: 50px;
+    }
+
     html {
         font-size: 15px;
     }
 
     .top-nav {
-        padding: 0 0.75rem;
-        height: 50px;
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
+        gap: 0.5rem;
     }
 
     .nav-user {
         display: none;
     }
 
+    .nav-brand {
+        font-size: 1.05rem;
+        max-width: 42vw;
+    }
+
+    /* Тап-цели не меньше ~40px: промахнуться по иконке сложнее. */
     .nav-link {
         font-size: 1.1rem;
+        min-width: 40px;
+        min-height: 40px;
         padding: 0.3rem;
+    }
+
+    .nav-right {
+        gap: 0.15rem;
     }
 
     .sidebar-toggle {
         display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 40px;
+        min-height: 40px;
     }
 
-    /* Sidebar — мобильная версия (оверлей) */
+    /* Sidebar — мобильная версия (оверлей). Высота навигации берётся
+       из переменной и уже включает safe-area чёлки. */
     .chat-sidebar {
         position: fixed;
-        top: 50px;
+        top: var(--nav-total-h);
         left: 0;
         bottom: 0;
         z-index: 200;
         transform: translateX(-100%);
-        transition: transform 0.3s ease;
-        width: 280px;
+        visibility: hidden;
+        transition: transform 0.3s ease, visibility 0.3s;
+        width: min(320px, 86vw);
+        min-width: 0;
+        border-right: 1px solid var(--border-light);
+        border-radius: 0 16px 16px 0;
         box-shadow: 4px 0 24px rgba(0, 0, 0, 0.3);
+        overscroll-behavior: contain;
     }
 
     .chat-sidebar.open {
         transform: translateX(0);
+        visibility: visible;
+    }
+
+    /* Затемнение появляется плавно; блюр — где поддерживается. */
+    .sidebar-overlay {
+        display: block;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.25s ease;
+        -webkit-backdrop-filter: blur(2px);
+        backdrop-filter: blur(2px);
     }
 
     .sidebar-overlay.open {
-        display: block;
+        opacity: 1;
+        pointer-events: auto;
     }
 
-    .chat-layout {
-        height: calc(100vh - 50px);
-    }
+    /* Высота чата — от переменной навигации (см. chat.css, 100dvh). */
 
     .page-container {
         padding: 1rem 0.75rem 2rem;
+        /* Горизонтальный home-индикатор в ландшафте не режет контент. */
+        padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+        padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
     }
 
     .page-header {
@@ -151,6 +191,13 @@
         opacity: 1;
     }
 
+    .scroll-bottom-btn {
+        right: 0.75rem;
+        bottom: 5.5rem;
+        width: 44px;
+        height: 44px;
+    }
+
     /* Инпут чата на мобилке */
     .chat-input-area {
         padding: 0.5rem 0.6rem 0.75rem;
@@ -161,14 +208,57 @@
         padding: 0.3rem 0.4rem 0.3rem 0.85rem;
     }
 
-    .chat-input {
-        font-size: 1rem;
-    }
-
     .chat-send-btn {
         width: 38px;
         height: 38px;
         border-radius: 10px;
+    }
+
+    /* 16px: iOS Safari не зумит страницу при фокусе на поле. */
+    .form-input,
+    .chat-input,
+    .app-dialog-input {
+        font-size: 16px;
+    }
+
+    /* Авторизация */
+    .auth-container {
+        padding: 1rem 0.75rem;
+        padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+        padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+        min-height: calc(100vh - var(--nav-total-h));
+    }
+
+    .auth-card {
+        padding: 1.5rem 1.25rem;
+        border-radius: 14px;
+    }
+
+    /* Диалоги: кнопки во всю ширину — удобно попадать пальцем. */
+    .app-dialog {
+        max-width: calc(100vw - 1.5rem);
+        padding: 1.1rem 1rem;
+    }
+
+    .app-dialog-actions {
+        gap: 0.6rem;
+    }
+
+    .app-dialog-actions .btn {
+        flex: 1;
+        min-height: 42px;
+    }
+
+    /* Тосты — по центру снизу, во всю ширину, над home-индикатором. */
+    .toast-container {
+        left: 0.75rem;
+        right: 0.75rem;
+        bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+        align-items: stretch;
+    }
+
+    .toast {
+        max-width: none;
     }
 
     /* Настройки */
@@ -200,6 +290,10 @@
         padding: 0.4rem 0.5rem;
     }
 
+    .admin-table-wrapper {
+        -webkit-overflow-scrolling: touch;
+    }
+
     .admin-stats {
         grid-template-columns: repeat(2, 1fr);
     }
@@ -223,6 +317,14 @@
     }
 }
 
+@supports (height: 100dvh) {
+    @media (max-width: 768px) {
+        .auth-container {
+            min-height: calc(100dvh - var(--nav-total-h));
+        }
+    }
+}
+
 /* Small phones */
 @media (max-width: 380px) {
     html {
@@ -230,15 +332,20 @@
     }
 
     .top-nav {
-        padding: 0 0.5rem;
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
     }
 
     .nav-right {
-        gap: 0.25rem;
+        gap: 0.1rem;
+    }
+
+    .nav-brand {
+        max-width: 34vw;
     }
 
     .chat-sidebar {
-        width: 260px;
+        width: min(300px, 88vw);
     }
 
     .character-avatar {
@@ -259,6 +366,50 @@
 }
 
 /* ============================================================
+   TOUCH DEVICES (hover: none) — планшет/телефон любой ширины:
+   действия видны сразу, тап-цели крупнее (нет hover-состояний).
+   ============================================================ */
+
+@media (hover: none) {
+    .message-actions {
+        opacity: 1;
+    }
+
+    .character-actions {
+        opacity: 1;
+    }
+
+    .sidebar-chat-item .btn-icon-tiny {
+        opacity: 0.75;
+    }
+
+    .msg-action-btn {
+        padding: 0.4rem 0.5rem;
+    }
+
+    .btn-icon-tiny {
+        padding: 0.35rem;
+    }
+
+    .btn-sm {
+        min-height: 34px;
+    }
+
+    /* Ховер-эффекты с движением мешают тачу — убираем. */
+    .btn-primary:hover {
+        transform: none;
+    }
+
+    .chat-send-btn:hover {
+        transform: none;
+    }
+
+    .scroll-bottom-btn:hover {
+        transform: none;
+    }
+}
+
+/* ============================================================
    SAFE AREA (notch devices)
    ============================================================ */
 
@@ -270,6 +421,21 @@
     .top-nav {
         padding-left: calc(0.75rem + env(safe-area-inset-left));
         padding-right: calc(0.75rem + env(safe-area-inset-right));
+    }
+}
+
+/* ============================================================
+   REDUCED MOTION
+   ============================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        /* Переходы — мгновенно (0s, как ожидает e2e); анимации —
+           0.01ms, чтобы события animationend всё ещё срабатывали. */
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0s !important;
+        scroll-behavior: auto !important;
     }
 }
 
@@ -289,7 +455,6 @@ body.sidebar-open {
 /* Smooth transitions for theme switching */
 body,
 .top-nav,
-.chat-sidebar,
 .chat-input-area,
 .settings-section,
 .admin-section,
@@ -297,4 +462,11 @@ body,
 .character-card,
 .auth-card {
     transition: background-color 0.3s ease, border-color 0.3s ease, color 0.2s ease;
+}
+
+/* Сайдбар: тема + выезд на мобилке в одном transition — иначе
+   правило темы перезатирало бы анимацию transform (и панель прыгала). */
+.chat-sidebar {
+    transition: background-color 0.3s ease, border-color 0.3s ease, color 0.2s ease,
+                transform 0.3s ease, visibility 0.3s;
 }

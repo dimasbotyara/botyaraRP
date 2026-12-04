@@ -109,3 +109,9 @@
     transition: all 0.2s;
     flex-shrink: 0;
 }
+
+/* Лёгкий тактильный отклик на нажатие — в конце каскада, чтобы
+   перебивать hover-трансформации (.btn-primary:hover и т.п.). */
+.btn:active {
+    transform: scale(0.97);
+}

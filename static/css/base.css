@@ -11,9 +11,20 @@
     box-sizing: border-box;
 }
 
+:root {
+    /* Высота верхней навигации: используется чатом, сайдбаром и
+       контейнерами. На мобильных переопределяется в responsive.css.
+       --nav-total-h учитывает чёлку (safe-area-inset-top). */
+    --nav-h: 56px;
+    --nav-total-h: calc(var(--nav-h) + env(safe-area-inset-top, 0px));
+}
+
 html {
     font-size: 16px;
     -webkit-text-size-adjust: 100%;
+    /* Firefox: тонкий скроллбар в цветах темы (WebKit — ниже). */
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 body {
@@ -24,6 +35,25 @@ body {
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* Убираем серую вспышку при тапе на мобильных (iOS/Android). */
+    -webkit-tap-highlight-color: transparent;
+}
+
+@supports (height: 100dvh) {
+    body {
+        min-height: 100dvh;
+    }
+}
+
+/* Двойной тап по кнопкам не зумит страницу — клик срабатывает сразу. */
+button, a, input, select, textarea, label {
+    touch-action: manipulation;
+}
+
+/* Видимый фокус для клавиатуры (не мешает мыши/тачу). */
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 a {
@@ -100,7 +130,9 @@ h3 {
     align-items: center;
     justify-content: space-between;
     padding: 0 1.25rem;
-    height: 56px;
+    /* Чёлка: фон навигации заходит под статус-бар, контент — ниже. */
+    padding-top: env(safe-area-inset-top, 0px);
+    height: var(--nav-total-h);
     background: var(--bg-mantle);
     border-bottom: 1px solid var(--border-light);
     position: sticky;
@@ -186,7 +218,13 @@ h3 {
    ============================================================ */
 
 .main-content {
-    min-height: calc(100vh - 56px);
+    min-height: calc(100vh - var(--nav-total-h));
+}
+
+@supports (height: 100dvh) {
+    .main-content {
+        min-height: calc(100dvh - var(--nav-total-h));
+    }
 }
 
 .page-container {

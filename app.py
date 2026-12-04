@@ -197,6 +197,11 @@ def create_app():
         # Инициализируем настройки сайта если их нет
         SiteSettings.get_settings()
 
+    # Администраторы из admins.txt: файл создаётся при первом запуске,
+    # изменения подхватываются на лету (поток + проверка на запросах).
+    from services.admin_service import init_admins
+    init_admins(app)
+
     # Очередь генерации, общая для нескольких процессов (аудит п. 21):
     # отдельный SQLite-файл рядом с основной базой (в бэкапы не попадает).
     uri = app.config['SQLALCHEMY_DATABASE_URI']
@@ -221,31 +226,33 @@ def create_app():
 
 
 def register_cli(app):
+    from services.admin_service import set_admin
+
     @app.cli.command('make-admin')
     @click.argument('username')
     def make_admin(username):
         """Выдать права администратора существующему пользователю.
 
-        Защищённая процедура вместо публичной регистрации (аудит п. 4):
-        выполняется только с доступом к серверу/консоли.
+        Обновляет и БД, и admins.txt. То же самое можно сделать, вписав
+        ник в admins.txt (применится на лету) или через админку сайта.
         """
         user = User.query.filter_by(username=username.strip().lower()).first()
         if not user:
-            raise click.ClickException(f'Пользователь {username!r} не найден. Сначала зарегистрируйте его.')
-        user.is_admin = True
-        db.session.commit()
-        click.echo(f'Пользователь {user.username} теперь администратор.')
+            raise click.ClickException(
+                f'Пользователь {username!r} не найден. Сначала зарегистрируйте его '
+                f'или впишите ник в admins.txt — права выдадутся при регистрации.')
+        set_admin(user, True)
+        click.echo(f'Пользователь {user.username} теперь администратор (admins.txt обновлён).')
 
     @app.cli.command('revoke-admin')
     @click.argument('username')
     def revoke_admin(username):
-        """Снять права администратора."""
+        """Снять права администратора (БД + admins.txt)."""
         user = User.query.filter_by(username=username.strip().lower()).first()
         if not user:
             raise click.ClickException(f'Пользователь {username!r} не найден.')
-        user.is_admin = False
-        db.session.commit()
-        click.echo(f'Права администратора сняты с {user.username}.')
+        set_admin(user, False)
+        click.echo(f'Права администратора сняты с {user.username} (admins.txt обновлён).')
 
 
 if __name__ == '__main__':

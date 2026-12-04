@@ -62,6 +62,8 @@ RU = {
     'flash.ban_need_target': 'Укажите имя пользователя или IP',
     'flash.user_not_found': 'Пользователь не найден',
     'flash.cannot_ban_self': 'Нельзя забанить самого себя',
+    'flash.cannot_change_own_admin': 'Нельзя менять свои права администратора',
+    'flash.admins_file_error': 'Не удалось обновить admins.txt — проверьте права на файл',
     'flash.user_banned': 'Пользователь забанен',
     'flash.ban_lifted': 'Бан снят',
     'flash.character_deleted': 'Персонаж удалён',
@@ -317,6 +319,13 @@ RU = {
     'admin.users.limit_aria': 'Лимит токенов для {user}',
     'admin.users.save_limit_aria': 'Сохранить лимит',
     'admin.users.no_users': 'Пользователей пока нет',
+    'admin.users.make_admin': 'Выдать админа',
+    'admin.users.revoke_admin': 'Снять админа',
+    'admin.users.make_admin_aria': 'Выдать права администратора: {user}',
+    'admin.users.revoke_admin_aria': 'Снять права администратора: {user}',
+    'admin.users.admins_file_hint': ('👑 Администраторы управляются файлом admins.txt в корне проекта: '
+                                    'впишите ники через пробел, запятую или с новой строки — изменения '
+                                    'применяются на лету. Кнопки ниже тоже обновляют этот файл.'),
 
     'admin.settings.page_title': 'Настройки сайта — {site}',
     'admin.settings.heading': '⚙️ Настройки сайта',
@@ -530,6 +539,10 @@ RU = {
     'js.unban_confirm': 'Снять бан?',
     'js.clear_logs_confirm': 'Очистить все логи?',
     'js.token_limit_saved': 'Лимит обновлён',
+    'js.admin_granted': 'Права администратора выданы',
+    'js.admin_revoked': 'Права администратора сняты',
+    'js.confirm_grant_admin': 'Выдать {user} права администратора?',
+    'js.confirm_revoke_admin': 'Снять с {user} права администратора?',
 }
 
 EN = {
@@ -561,6 +574,8 @@ EN = {
     'flash.ban_need_target': 'Specify a username or an IP',
     'flash.user_not_found': 'User not found',
     'flash.cannot_ban_self': 'You cannot ban yourself',
+    'flash.cannot_change_own_admin': 'You cannot change your own admin rights',
+    'flash.admins_file_error': 'Failed to update admins.txt — check the file permissions',
     'flash.user_banned': 'User banned',
     'flash.ban_lifted': 'Ban lifted',
     'flash.character_deleted': 'Character deleted',
@@ -813,6 +828,13 @@ EN = {
     'admin.users.limit_aria': 'Token limit for {user}',
     'admin.users.save_limit_aria': 'Save limit',
     'admin.users.no_users': 'No users yet',
+    'admin.users.make_admin': 'Grant admin',
+    'admin.users.revoke_admin': 'Revoke admin',
+    'admin.users.make_admin_aria': 'Grant admin rights: {user}',
+    'admin.users.revoke_admin_aria': 'Revoke admin rights: {user}',
+    'admin.users.admins_file_hint': ('👑 Admins are managed via the admins.txt file in the project root: '
+                                    'list nicknames separated by spaces, commas or newlines — changes '
+                                    'apply on the fly. The buttons below also update that file.'),
 
     'admin.settings.page_title': 'Site settings — {site}',
     'admin.settings.heading': '⚙️ Site settings',
@@ -1021,6 +1043,10 @@ EN = {
     'js.unban_confirm': 'Lift the ban?',
     'js.clear_logs_confirm': 'Clear all logs?',
     'js.token_limit_saved': 'Limit updated',
+    'js.admin_granted': 'Admin rights granted',
+    'js.admin_revoked': 'Admin rights revoked',
+    'js.confirm_grant_admin': 'Grant admin rights to {user}?',
+    'js.confirm_revoke_admin': 'Revoke admin rights from {user}?',
 }
 
 TRANSLATIONS = {'ru': RU, 'en': EN}

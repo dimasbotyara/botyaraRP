@@ -67,12 +67,15 @@ def register():
             flash(t('flash.username_taken'), 'error')
             return render_template('auth/register.html', form=form)
 
-        # Создаём пользователя. Права администратора НЕ выдаются при
-        # регистрации (аудит п. 4) — только через CLI: flask make-admin.
+        # Создаём пользователя. Авто-админа по имени нет (аудит п. 4):
+        # права выдаёт только список admins.txt — если ник вписан туда,
+        # пользователь становится администратором сразу при регистрации.
+        from services.admin_service import is_admin_in_file
         user = User(username=username)
         user.set_password(password)
         user.display_name = username
         user.last_ip = ip
+        user.is_admin = is_admin_in_file(username)
 
         # Устанавливаем дефолтный лимит токенов
         settings = SiteSettings.get_settings()
@@ -82,7 +85,8 @@ def register():
         db.session.commit()
 
         log_activity(
-            f'Новый пользователь зарегистрирован: {username}',
+            f'Новый пользователь зарегистрирован: {username}'
+            + (' (администратор из admins.txt)' if user.is_admin else ''),
             level='action',
             category='auth')
 

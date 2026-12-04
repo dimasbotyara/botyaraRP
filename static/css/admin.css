@@ -85,3 +85,32 @@
 .admin-settings-form {
     max-width: 700px;
 }
+
+/* Действия в строках таблиц: кнопки не слипаются и переносятся */
+.row-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.btn-admin-toggle {
+    white-space: nowrap;
+}
+
+.btn-admin-toggle:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* Подсказка про admins.txt над таблицей пользователей */
+.admins-file-hint {
+    margin: 0 0 0.9rem;
+    padding: 0.6rem 0.8rem;
+    background: rgba(var(--accent-rgb), 0.07);
+    border: 1px solid rgba(var(--accent-rgb), 0.18);
+    border-radius: 10px;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--text-sub0);
+}

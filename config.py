@@ -1,6 +1,72 @@
 import logging
 import os
+import re
 import secrets
+
+basedir = os.path.abspath(os.path.dirname(__file__))
+
+logger = logging.getLogger(__name__)
+
+
+def _atomic_write(path, content):
+    tmp_path = path + '.tmp'
+    with open(tmp_path, 'w', encoding='utf-8') as f:
+        f.write(content)
+    os.replace(tmp_path, path)
+
+
+def ensure_env_file(env_path=None, example_path=None):
+    """Автогенерация .env с секретным ключом при первом запуске.
+
+    - .env нет: создаём из .env.example (или с нуля) и вписываем
+      случайный SECRET_KEY — сессии переживают перезапуск сразу;
+    - .env есть, но SECRET_KEY пуст/отсутствует: дописываем ключ,
+      остальные значения не трогаем.
+
+    Файл получает права 0600 (секрет доступен только владельцу).
+    """
+    env_path = env_path or os.path.join(basedir, '.env')
+    example_path = example_path or os.path.join(basedir, '.env.example')
+    try:
+        if not os.path.exists(env_path):
+            template = ''
+            if os.path.exists(example_path):
+                with open(example_path, encoding='utf-8') as f:
+                    template = f.read()
+            key = secrets.token_hex(32)
+            if re.search(r'^SECRET_KEY=.*$', template, flags=re.M):
+                content = re.sub(r'^SECRET_KEY=.*$', f'SECRET_KEY={key}', template, count=1, flags=re.M)
+            else:
+                content = f'SECRET_KEY={key}\n' + template
+            _atomic_write(env_path, content)
+            logger.info('.env создан автоматически, SECRET_KEY сгенерирован: %s', env_path)
+        else:
+            with open(env_path, encoding='utf-8') as f:
+                content = f.read()
+            match = re.search(r'^SECRET_KEY=(.*)$', content, flags=re.M)
+            value = match.group(1).strip().strip('\'"') if match else ''
+            if not value:
+                key = secrets.token_hex(32)
+                if match:
+                    content = re.sub(r'^SECRET_KEY=.*$', f'SECRET_KEY={key}', content, count=1, flags=re.M)
+                else:
+                    content = content.rstrip('\n') + f'\n\n# Сгенерировано автоматически при запуске.\nSECRET_KEY={key}\n'
+                _atomic_write(env_path, content)
+                logger.info('SECRET_KEY был пуст: ключ сгенерирован и записан в %s', env_path)
+            else:
+                return  # ключ уже задан — ничего не меняем
+        try:
+            os.chmod(env_path, 0o600)
+        except OSError:
+            pass  # например, ФС без POSIX-прав — не критично
+    except OSError:
+        logger.warning('Не удалось создать/обновить .env (%s): проверьте права на папку', env_path, exc_info=True)
+
+
+# SECRET_KEY из окружения важнее файла (так задают ключ в CI/e2e).
+# Иначе при первом запуске .env генерируется сам, до load_dotenv().
+if not os.environ.get('SECRET_KEY'):
+    ensure_env_file()
 
 try:
     from dotenv import load_dotenv
@@ -8,26 +74,20 @@ try:
 except ImportError:  # python-dotenv необязателен
     pass
 
-basedir = os.path.abspath(os.path.dirname(__file__))
-
-logger = logging.getLogger(__name__)
-
 
 def _secret_key():
-    """Секрет сессий берётся только из окружения.
+    """Секрет сессий: окружение или .env (генерируется автоматически).
 
-    Если SECRET_KEY не задан, генерируем случайный одноразовый ключ:
-    приложение остаётся работоспособным для локальной разработки, но
-    известного «запасного» секрета в коде больше нет. Сессии при таком
-    запуске не переживают перезапуск — задайте SECRET_KEY в .env.
+    Если .env записать не удалось (например, read-only ФС), остаётся
+    запасной вариант — случайный одноразовый ключ: приложение работает,
+    но сессии сбросятся после перезапуска.
     """
     key = os.environ.get('SECRET_KEY')
     if key:
         return key
     logger.warning(
-        'SECRET_KEY не задан: сгенерирован временный случайный ключ. '
-        'Сессии сбросятся после перезапуска. Задайте SECRET_KEY в .env '
-        '(см. .env.example).'
+        'SECRET_KEY не задан и .env недоступен для записи: сгенерирован '
+        'временный случайный ключ. Сессии сбросятся после перезапуска.'
     )
     return secrets.token_hex(32)
 
@@ -35,6 +95,14 @@ def _secret_key():
 def _env_int(name, default):
     try:
         return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        logger.warning('Некорректное значение %s, используется %s', name, default)
+        return default
+
+
+def _env_float(name, default):
+    try:
+        return float(os.environ.get(name, default))
     except (TypeError, ValueError):
         logger.warning('Некорректное значение %s, используется %s', name, default)
         return default
@@ -81,3 +149,10 @@ class Config:
     # Ограничение попыток входа (на один IP+логин)
     LOGIN_ATTEMPT_LIMIT = _env_int('LOGIN_ATTEMPT_LIMIT', 10)
     LOGIN_ATTEMPT_WINDOW = _env_int('LOGIN_ATTEMPT_WINDOW', 15 * 60)
+
+    # Файл администраторов: ники через пробел/запятую/с новой строки.
+    # Читается на лету (фоновый поток + проверка на каждом запросе),
+    # выдача прав через админку тоже обновляет файл.
+    ADMINS_FILE = os.environ.get('ADMINS_FILE') or os.path.join(basedir, 'admins.txt')
+    ADMINS_FILE_WATCH = True
+    ADMINS_WATCH_INTERVAL = _env_float('ADMINS_WATCH_INTERVAL', 1.0)

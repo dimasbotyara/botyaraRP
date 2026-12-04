@@ -116,12 +116,17 @@ test('английский язык интерфейса после входа',
   await login(page);
   await page.goto('/?panel=settings');
   await page.click('label.theme-option:has(input[name="language"][value="en"])');
+  // Смена языка перезагружает страницу — дожидаемся её, иначе goto
+  // конкурирует с навигацией из saveSetting (net::ERR_ABORTED).
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await page.goto('/');
   await expect(page.locator('h1')).toHaveText('Characters');
   await expect(page.locator('#character-search')).toHaveAttribute('placeholder', /Search characters/);
   await page.goto('/leaderboard/');
   await expect(page.locator('h1')).toContainText('Leaderboard');
-  // Возвращаем русский, чтобы не влиять на другие спеки
+  // Возвращаем русский, чтобы не влиять на другие спеки; дожидаемся
+  // перезагрузки — настройка сохраняется на сервере до навигации.
   await page.goto('/?panel=settings');
   await page.click('label.theme-option:has(input[name="language"][value="ru"])');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
 });
