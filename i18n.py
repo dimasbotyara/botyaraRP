@@ -211,7 +211,7 @@ RU = {
     'chat.cancelled_markdown': '**⚠️ Генерация отменена.**',
 
     # --- Настройки (оверлей) ---
-    'settings.title': '⚙️ Настройки',
+    'settings.title': 'Настройки',
     'settings.close': 'Закрыть',
     'settings.language': 'Язык интерфейса',
     'settings.theme': 'Тема оформления',
@@ -722,7 +722,7 @@ EN = {
     'chat.cancelled_markdown': '**⚠️ Generation cancelled.**',
 
     # --- Settings (overlay) ---
-    'settings.title': '⚙️ Settings',
+    'settings.title': 'Settings',
     'settings.close': 'Close',
     'settings.language': 'Interface language',
     'settings.theme': 'Color theme',
