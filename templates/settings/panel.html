@@ -13,12 +13,11 @@
                 <svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#close"></use></svg>
             </button>
         </div>
-        <p class="settings-panel-hint">{{ t('settings.hint') }}</p>
 
         <div class="settings-panel-body">
             <!-- Язык интерфейса -->
             <section class="settings-section settings-language-section">
-                <h3>{{ t('settings.language') }}</h3>
+                <h3><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#globe"></use></svg> {{ t('settings.language') }}</h3>
                 <div class="theme-switcher language-switcher" role="radiogroup" aria-label="{{ t('settings.language') }}">
                     {% for lang in language_choices %}
                     <label class="theme-option">
@@ -33,7 +32,7 @@
 
             <!-- Тема -->
             <section class="settings-section">
-                <h3>{{ t('settings.theme') }}</h3>
+                <h3><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#moon"></use></svg> {{ t('settings.theme') }}</h3>
                 <div class="theme-switcher" role="radiogroup" aria-label="{{ t('settings.theme') }}">
                     <label class="theme-option">
                         <input type="radio" name="theme" value="dark"
@@ -52,7 +51,7 @@
 
             <!-- Акцентный цвет -->
             <section class="settings-section">
-                <h3>{{ t('settings.accent') }}</h3>
+                <h3><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#palette"></use></svg> {{ t('settings.accent') }}</h3>
                 <div class="color-picker-grid">
                     {% for color in accent_colors %}
                     <label class="color-option">
@@ -68,7 +67,7 @@
 
             <!-- Имя для ИИ -->
             <section class="settings-section">
-                <h3>{{ t('settings.name_title') }}</h3>
+                <h3><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#user"></use></svg> {{ t('settings.name_title') }}</h3>
                 <div class="form-group">
                     <label for="settings-display-name">{{ t('settings.name_label') }}</label>
                     <input type="text"
@@ -96,7 +95,7 @@
 
             <!-- Персонализация -->
             <section class="settings-section">
-                <h3>{{ t('settings.personalization_title') }}</h3>
+                <h3><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#sparkles"></use></svg> {{ t('settings.personalization_title') }}</h3>
                 <div class="form-group">
                     <label for="settings-personalization">{{ t('settings.personalization_label') }}</label>
                     <textarea id="settings-personalization"
@@ -111,24 +110,26 @@
 
             <!-- Аккаунт -->
             <section class="settings-section">
-                <h3>{{ t('settings.account_title') }}</h3>
+                <h3><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#shield"></use></svg> {{ t('settings.account_title') }}</h3>
                 <div class="account-info">
                     <div class="info-row">
-                        <span class="info-label">{{ t('settings.account_login') }}</span>
+                        <span class="info-label"><svg class="nf nf-sm nf-muted" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#atSign"></use></svg> {{ t('settings.account_login') }}</span>
                         <span class="info-value">{{ current_user.username }}</span>
                     </div>
                     <div class="info-row">
-                        <span class="info-label">{{ t('settings.account_registered') }}</span>
+                        <span class="info-label"><svg class="nf nf-sm nf-muted" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#calendar"></use></svg> {{ t('settings.account_registered') }}</span>
                         <span class="info-value">{{ format_datetime(current_user.created_at) }}</span>
                     </div>
+                    {% if token_limit_enabled %}
                     <div class="info-row">
-                        <span class="info-label">{{ t('settings.account_token_limit') }}</span>
+                        <span class="info-label"><svg class="nf nf-sm nf-muted" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#zap"></use></svg> {{ t('settings.account_token_limit') }}</span>
                         <span class="info-value">{{ current_user.token_limit_per_hour }}
-                            {{ t('settings.account_used', n=current_user.tokens_used_this_hour) }}</span>
+                            {{ t('settings.account_used', n=current_user.current_tokens_used) }}</span>
                     </div>
+                    {% endif %}
                     {% if current_user.is_admin %}
                     <div class="info-row">
-                        <span class="info-label">{{ t('settings.account_role') }}</span>
+                        <span class="info-label"><svg class="nf nf-sm nf-muted" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#crown"></use></svg> {{ t('settings.account_role') }}</span>
                         <span class="info-value">{{ t('settings.account_admin') }}</span>
                     </div>
                     {% endif %}

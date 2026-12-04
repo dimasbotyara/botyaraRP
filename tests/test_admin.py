@@ -23,7 +23,31 @@ class AdminPagesTests(AppTestCase):
     def test_users_page_renders(self):
         response = self.client.get('/admin/users')
         self.assertEqual(response.status_code, 200)
-        self.assertIn('admin', response.get_data(as_text=True))
+        html = response.get_data(as_text=True)
+        self.assertIn('admin', html)
+        self.assertNotIn('Лимит токенов/час', html)
+
+        self.app.config['TOKEN_LIMIT_ENABLED'] = True
+        response = self.client.get('/admin/users')
+        self.assertIn('Лимит токенов/час', response.get_data(as_text=True))
+
+    def test_settings_save_without_default_token_limit_when_disabled(self):
+        with patch('routes.admin.get_available_models', return_value=[]):
+            res = self.client.post('/admin/settings', data={
+                'site_name': 'botyaraRP',
+                'lm_studio_host': '127.0.0.1',
+                'lm_studio_port': '1234',
+                'rp_model': '',
+                'vision_model': '',
+                'global_system_prompt': '',
+                'context_size': '12000',
+                'max_response_tokens': '1536',
+            })
+            self.assertEqual(res.status_code, 302)
+        with self.app.app_context():
+            s = SiteSettings.get_settings()
+            self.assertEqual(s.context_size, 12000)
+            self.assertEqual(s.max_response_tokens, 1536)
 
     def test_settings_keep_saved_model_when_lm_studio_down(self):
         with self.app.app_context():

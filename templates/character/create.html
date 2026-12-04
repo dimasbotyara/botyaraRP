@@ -22,7 +22,7 @@
                          id="avatar-preview">
                     {% else %}
                     <div class="avatar-preview avatar-placeholder" id="avatar-preview">
-                        <span>📷</span>
+                        <svg class="nf nf-lg nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#camera"></use></svg>
                         <span class="avatar-hint">{{ t('character.avatar_hint') }}</span>
                     </div>
                     {% endif %}

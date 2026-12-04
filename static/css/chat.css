@@ -396,10 +396,12 @@
 
 .msg-action-btn:hover {
     background: var(--hover-bg);
+    color: var(--accent);
 }
 
 .msg-action-danger:hover {
     background: rgba(var(--ctp-red-rgb), 0.15);
+    color: var(--ctp-red);
 }
 
 .rating-buttons {
@@ -413,6 +415,7 @@
 
 .rating-btn.rating-active {
     background: rgba(var(--accent-rgb), 0.2);
+    color: var(--accent);
 }
 
 .rating-value {

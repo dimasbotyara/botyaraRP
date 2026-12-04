@@ -67,10 +67,12 @@
 
         <div class="settings-section">
             <h2>{{ t('admin.settings.limits') }}</h2>
+            {% if token_limit_enabled %}
             <div class="form-group">
                 <label for="default_token_limit">{{ t('admin.settings.default_limit') }}</label>
                 {{ form.default_token_limit(class="form-input", id="default_token_limit") }}
             </div>
+            {% endif %}
             <div class="form-row">
                 <div class="form-group">
                     <label for="context_size">{{ t('admin.settings.context_size') }}</label>

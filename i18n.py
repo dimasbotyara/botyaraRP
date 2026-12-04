@@ -213,7 +213,6 @@ RU = {
     # --- Настройки (оверлей) ---
     'settings.title': '⚙️ Настройки',
     'settings.close': 'Закрыть',
-    'settings.hint': 'Кликните вне окна или нажмите Esc, чтобы закрыть',
     'settings.language': 'Язык интерфейса',
     'settings.theme': 'Тема оформления',
     'settings.theme_dark': '🌙 Тёмная',
@@ -725,7 +724,6 @@ EN = {
     # --- Settings (overlay) ---
     'settings.title': '⚙️ Settings',
     'settings.close': 'Close',
-    'settings.hint': 'Click outside the panel or press Esc to close',
     'settings.language': 'Interface language',
     'settings.theme': 'Color theme',
     'settings.theme_dark': '🌙 Dark',

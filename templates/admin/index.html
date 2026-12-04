@@ -34,9 +34,9 @@
         <div class="admin-section">
             <h2>{{ t('admin.management') }}</h2>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                <a href="{{ url_for('admin.settings') }}" class="btn btn-primary">{{ t('admin.site_settings') }}</a>
-                <a href="{{ url_for('admin.users') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#home"></use></svg> {{ t('admin.users_link') }}</a>
-                <a href="{{ url_for('admin.logs') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#chat"></use></svg> {{ t('admin.logs_link') }}</a>
+                <a href="{{ url_for('admin.settings') }}" class="btn btn-primary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#sliders"></use></svg> {{ t('admin.site_settings') }}</a>
+                <a href="{{ url_for('admin.users') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#users"></use></svg> {{ t('admin.users_link') }}</a>
+                <a href="{{ url_for('admin.logs') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#fileText"></use></svg> {{ t('admin.logs_link') }}</a>
                 <a href="{{ url_for('admin.backup') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg> {{ t('admin.backup_link') }}</a>
             </div>
         </div>
@@ -125,8 +125,10 @@
                             <th>{{ t('admin.users.th_login') }}</th>
                             <th>{{ t('admin.users.th_display') }}</th>
                             <th>{{ t('admin.users.th_ip') }}</th>
+                            {% if token_limit_enabled %}
                             <th>{{ t('admin.users.th_limit') }}</th>
                             <th>{{ t('admin.users.th_used') }}</th>
+                            {% endif %}
                             <th>{{ t('admin.users.th_registered') }}</th>
                             <th>{{ t('admin.users.th_actions') }}</th>
                         </tr>
@@ -142,6 +144,7 @@
                             </td>
                             <td>{{ user.get_display_name() }}</td>
                             <td>{{ user.last_ip or '—' }}</td>
+                            {% if token_limit_enabled %}
                             <td>
                                 <div class="inline-edit">
                                     <input type="number" class="form-input form-input-sm inline-input"
@@ -154,7 +157,8 @@
                                     </button>
                                 </div>
                             </td>
-                            <td>{{ user.tokens_used_this_hour }}</td>
+                            <td>{{ user.current_tokens_used }}</td>
+                            {% endif %}
                             <td>{{ format_datetime(user.created_at) }}</td>
                             <td>
                                 <div class="row-actions">

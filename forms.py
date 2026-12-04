@@ -55,7 +55,7 @@ class AdminSettingsForm(FlaskForm):
     vision_enabled = BooleanField(lazy('forms.vision_enabled'))
     global_system_prompt = TextAreaField(lazy('forms.global_prompt'), validators=[Optional()])
     default_token_limit = IntegerField(lazy('forms.default_limit'), validators=[
-        DataRequired(), NumberRange(min=1000, max=1000000)
+        Optional(), NumberRange(min=1000, max=1000000)
     ])
     context_size = IntegerField(lazy('forms.context_size'), validators=[
         DataRequired(), NumberRange(min=1024, max=1000000)

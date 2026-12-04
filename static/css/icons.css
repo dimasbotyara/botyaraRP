@@ -1,7 +1,9 @@
-.nf { width: 1em; height: 1em; display: inline-block; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nf { width: 1em; height: 1em; display: inline-block; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .nf-sm { font-size: .9em; }
 .nf-md { font-size: 1.15em; }
 .nf-lg { font-size: 1.4em; }
+.nf-accent { color: var(--accent); }
+.nf-muted { color: var(--text-dim); }
 .nav-link .nf, .chat-send-btn .nf { font-size: 1.2em; }
 .msg-action-btn .nf { font-size: .95em; }
 .btn-icon-tiny .nf { font-size: .85em; }

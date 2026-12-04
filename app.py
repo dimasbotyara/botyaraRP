@@ -157,16 +157,22 @@ def create_app():
     # чтобы не ходить в БД на каждом запросе (аудит п. 46).
     @app.context_processor
     def inject_site_settings():
+        token_limit_enabled = bool(app.config.get('TOKEN_LIMIT_ENABLED', False))
         try:
             values = SiteSettings.get_cached_values()
+            site_name = values.get('site_name') or 'botyaraRP'
+            if site_name.strip().lower() == 'ai roleplay':
+                site_name = 'botyaraRP'
             return {
-                'site_name': values.get('site_name') or 'botyaraRP',
+                'site_name': site_name,
                 'site_settings': None,
+                'token_limit_enabled': token_limit_enabled,
             }
         except Exception:
             return {
                 'site_name': 'botyaraRP',
                 'site_settings': None,
+                'token_limit_enabled': token_limit_enabled,
             }
 
     # Cookie языка — носитель ТОЛЬКО явного выбора. Автоопределение по

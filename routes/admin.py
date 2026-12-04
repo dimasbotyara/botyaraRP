@@ -88,7 +88,8 @@ def settings():
         site_settings.vision_model = form.vision_model.data
         site_settings.vision_enabled = form.vision_enabled.data
         site_settings.global_system_prompt = form.global_system_prompt.data.strip() if form.global_system_prompt.data else ''
-        site_settings.default_token_limit = form.default_token_limit.data
+        if form.default_token_limit.data is not None:
+            site_settings.default_token_limit = form.default_token_limit.data
         site_settings.context_size = form.context_size.data
         site_settings.max_response_tokens = form.max_response_tokens.data
 

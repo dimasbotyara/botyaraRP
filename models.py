@@ -126,20 +126,32 @@ class User(UserMixin, db.Model):
         ).first()
         return active_ban
 
+    @property
+    def current_tokens_used(self):
+        """Актуальное число использованных токенов за текущий час."""
+        now = datetime.utcnow()
+        if self.token_usage_reset_at is None or now > self.token_usage_reset_at:
+            return 0
+        return self.tokens_used_this_hour or 0
+
     def check_token_limit(self):
+        if has_app_context() and not current_app.config.get('TOKEN_LIMIT_ENABLED', False):
+            return True
         now = datetime.utcnow()
         if self.token_usage_reset_at is None or now > self.token_usage_reset_at:
             self.tokens_used_this_hour = 0
             self.token_usage_reset_at = now + timedelta(hours=1)
             db.session.commit()
-        return self.tokens_used_this_hour < self.token_limit_per_hour
+        return (self.tokens_used_this_hour or 0) < (self.token_limit_per_hour or 0)
 
     def use_tokens(self, count):
+        if not count or count <= 0:
+            return
         now = datetime.utcnow()
         if self.token_usage_reset_at is None or now > self.token_usage_reset_at:
             self.tokens_used_this_hour = 0
             self.token_usage_reset_at = now + timedelta(hours=1)
-        self.tokens_used_this_hour += count
+        self.tokens_used_this_hour = (self.tokens_used_this_hour or 0) + count
         db.session.commit()
 
     @property
