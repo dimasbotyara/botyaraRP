@@ -1,33 +1,33 @@
 {% extends "base.html" %}
-{% block title %}Заблокирован — {{ site_name }}{% endblock %}
+{% block title %}{{ t('auth.banned.page_title', site=site_name) }}{% endblock %}
 
 {% block content %}
 <div class="auth-container">
     <div class="auth-card banned-card">
-        <h1 class="auth-title">🚫 Вы заблокированы</h1>
+        <h1 class="auth-title">{{ t('auth.banned.title') }}</h1>
 
         <div class="ban-info">
             {% if ban.reason %}
             <div class="ban-field">
-                <span class="ban-label">Причина:</span>
+                <span class="ban-label">{{ t('auth.banned.reason') }}</span>
                 <span class="ban-value">{{ ban.reason }}</span>
             </div>
             {% endif %}
 
             <div class="ban-field">
-                <span class="ban-label">Осталось:</span>
+                <span class="ban-label">{{ t('auth.banned.remaining') }}</span>
                 <span class="ban-value">{{ ban.time_remaining() }}</span>
             </div>
 
             {% if ban.is_permanent %}
             <div class="ban-permanent">
-                ☠️ Бан навсегда
+                {{ t('auth.banned.permanent') }}
             </div>
             {% endif %}
         </div>
 
         <a href="{{ url_for('auth.login') }}" class="btn btn-secondary btn-full" style="margin-top: 1.5rem;">
-            Попробовать снова
+            {{ t('auth.banned.retry') }}
         </a>
     </div>
 </div>

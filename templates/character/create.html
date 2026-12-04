@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Редактирование' if editing else 'Создание' }} персонажа — {{ site_name }}{% endblock %}
+{% block title %}{{ t('character.page_title.edit' if editing else 'character.page_title.create', site=site_name) }}{% endblock %}
 
 {% block content %}
 <div class="page-container">
     <div class="page-header">
-        <a href="{{ url_for('main.index') }}" class="btn btn-secondary">← Назад</a>
-        <h1>{{ 'Редактирование' if editing else 'Создание' }} персонажа</h1>
+        <a href="{{ url_for('main.index') }}" class="btn btn-secondary">{{ t('common.back') }}</a>
+        <h1>{{ t('character.heading.edit' if editing else 'character.heading.create') }}</h1>
     </div>
 
     <form method="POST" enctype="multipart/form-data" class="character-form" id="character-form">
@@ -17,13 +17,13 @@
                 <div class="avatar-upload-area" id="avatar-upload-area">
                     {% if editing and character and character.avatar_filename %}
                     <img src="{{ url_for('static', filename='uploads/' + character.avatar_filename) }}"
-                         alt="Аватар"
+                         alt="{{ t('character.avatar_alt') }}"
                          class="avatar-preview"
                          id="avatar-preview">
                     {% else %}
                     <div class="avatar-preview avatar-placeholder" id="avatar-preview">
                         <span>📷</span>
-                        <span class="avatar-hint">Нажмите или перетащите</span>
+                        <span class="avatar-hint">{{ t('character.avatar_hint') }}</span>
                     </div>
                     {% endif %}
                     {{ form.avatar(class="avatar-file-input", id="avatar-input", accept="image/*") }}
@@ -41,22 +41,22 @@
                             onclick="generateAppearance()"
                             {% if not (editing and character and character.avatar_filename) %}
                             disabled
-                            title="Сначала загрузите аватарку"
+                            title="{{ t('character.vision_need_avatar') }}"
                             {% endif %}>
-                        🔮 Сгенерировать внешность
+                        {{ t('character.vision_generate') }}
                     </button>
                     <p class="form-hint" style="margin-top: 0.3rem; text-align: center;">
                         {% if editing and character and character.avatar_filename %}
-                        Vision модель опишет внешность по аватарке
+                        {{ t('character.vision_hint_ready') }}
                         {% else %}
-                        Загрузите аватарку, чтобы сгенерировать внешность
+                        {{ t('character.vision_hint_upload') }}
                         {% endif %}
                     </p>
                     <div class="vision-loading" id="vision-loading" style="display: none;" role="status">
                         <div class="spinner" aria-hidden="true"></div>
-                        <span id="vision-progress-text">Генерация внешности...</span>
+                        <span id="vision-progress-text">{{ t('character.vision_generating') }}</span>
                         <button type="button" class="btn btn-sm btn-danger" onclick="cancelAppearanceGeneration()">
-                            Отмена
+                            {{ t('character.vision_cancel') }}
                         </button>
                     </div>
                 </div>
@@ -66,24 +66,24 @@
             <!-- Правая колонка: поля -->
             <div class="form-column-fields">
                 <div class="form-group">
-                    <label for="name">Имя персонажа *</label>
-                    {{ form.name(class="form-input", id="name", placeholder="Введите имя персонажа") }}
+                    <label for="name">{{ t('character.field_name') }}</label>
+                    {{ form.name(class="form-input", id="name", placeholder=t('character.field_name_placeholder')) }}
                     {% for error in form.name.errors %}
                         <span class="form-error">{{ error }}</span>
                     {% endfor %}
                 </div>
 
                 <div class="form-group">
-                    <label for="first_message">Первое сообщение</label>
-                    {{ form.first_message(class="form-input form-textarea", id="first_message", rows="3", placeholder="Что персонаж скажет в начале чата (оставьте пустым если не нужно)") }}
+                    <label for="first_message">{{ t('character.field_first_message') }}</label>
+                    {{ form.first_message(class="form-input form-textarea", id="first_message", rows="3", placeholder=t('character.field_first_message_placeholder')) }}
                     {% for error in form.first_message.errors %}
                         <span class="form-error">{{ error }}</span>
                     {% endfor %}
                 </div>
 
                 <div class="form-group">
-                    <label for="behavior">Поведение (системный промпт)</label>
-                    {{ form.behavior(class="form-input form-textarea", id="behavior", rows="5", placeholder="Опишите характер, манеру речи, предысторию персонажа...") }}
+                    <label for="behavior">{{ t('character.field_behavior') }}</label>
+                    {{ form.behavior(class="form-input form-textarea", id="behavior", rows="5", placeholder=t('character.field_behavior_placeholder')) }}
                     {% for error in form.behavior.errors %}
                         <span class="form-error">{{ error }}</span>
                     {% endfor %}
@@ -92,14 +92,14 @@
                 <!-- Поле внешности — ВСЕГДА видно -->
                 <div class="form-group" id="appearance-group">
                     <label for="appearance">
-                        Внешность
+                        {{ t('character.field_appearance') }}
                         {% if settings.vision_enabled and settings.vision_model %}
-                        <span class="form-hint" style="display: inline; margin: 0;">(можно написать вручную или сгенерировать по аватарке)</span>
+                        <span class="form-hint" style="display: inline; margin: 0;">{{ t('character.field_appearance_hint_vision') }}</span>
                         {% else %}
-                        <span class="form-hint" style="display: inline; margin: 0;">(опишите внешность персонажа вручную)</span>
+                        <span class="form-hint" style="display: inline; margin: 0;">{{ t('character.field_appearance_hint') }}</span>
                         {% endif %}
                     </label>
-                    {{ form.appearance(class="form-input form-textarea", id="appearance", rows="4", placeholder="Опишите внешность персонажа: пол, возраст, волосы, глаза, одежда...") }}
+                    {{ form.appearance(class="form-input form-textarea", id="appearance", rows="4", placeholder=t('character.field_appearance_placeholder')) }}
                     {% for error in form.appearance.errors %}
                         <span class="form-error">{{ error }}</span>
                     {% endfor %}
@@ -109,13 +109,13 @@
                     <label class="toggle-label">
                         {{ form.is_private(class="toggle-input", id="is_private") }}
                         <span class="toggle-switch"></span>
-                        <span>👻 Приватный персонаж (виден только вам и админу)</span>
+                        <span>{{ t('character.field_private') }}</span>
                     </label>
                 </div>
 
                 <div class="form-actions">
                     {{ form.submit(class="btn btn-primary") }}
-                    <a href="{{ url_for('main.index') }}" class="btn btn-secondary">Отмена</a>
+                    <a href="{{ url_for('main.index') }}" class="btn btn-secondary">{{ t('common.cancel') }}</a>
                 </div>
             </div>
         </div>
@@ -169,13 +169,13 @@ avatarInput.addEventListener('change', function() {
 function showPreview(file) {
     // Проверяем размер
     if (file.size > 10 * 1024 * 1024) {
-        showToast('Файл слишком большой! Максимум 10 МБ.', 'error');
+        showToast(t('character.file_too_big'), 'error');
         return;
     }
 
     // Проверяем тип
     if (!file.type.startsWith('image/')) {
-        showToast('Пожалуйста, загрузите изображение.', 'error');
+        showToast(t('character.upload_image'), 'error');
         return;
     }
 
@@ -187,7 +187,7 @@ function showPreview(file) {
         } else {
             const img = document.createElement('img');
             img.src = e.target.result;
-            img.alt = 'Аватар';
+            img.alt = t('character.avatar_alt');
             img.className = 'avatar-preview';
             img.id = 'avatar-preview';
             currentPreview.replaceWith(img);
@@ -198,7 +198,7 @@ function showPreview(file) {
             generateBtn.disabled = false;
             generateBtn.title = '';
             if (visionHint) {
-                visionHint.textContent = 'Vision модель опишет внешность по аватарке';
+                visionHint.textContent = t('character.vision_hint_ready');
             }
         }
     };
@@ -217,7 +217,7 @@ function generateAppearance() {
     {% if editing and character %}
     const characterId = {{ character.id }};
     {% else %}
-    showAlert('Сначала сохраните персонажа с аватаркой, затем откройте редактирование и сгенерируйте внешность.');
+    showAlert(t('character.vision_save_first'));
     return;
     {% endif %}
 
@@ -250,38 +250,38 @@ function generateAppearance() {
     function applyResult(result) {
         const currentText = appearanceField.value.trim();
         appearanceField.value = currentText ? currentText + '\n\n' + result.appearance : result.appearance;
-        showToast('Внешность сгенерирована', 'success');
+        showToast(t('character.vision_done'), 'success');
     }
 
     function poll() {
         if (!appearanceJobId) return;
         fetch(`/character/appearance_job/${appearanceJobId}`)
-            .then(r => { if (!r.ok) throw new Error('Задача не найдена'); return r.json(); })
+            .then(r => { if (!r.ok) throw new Error(t('error.job_not_found')); return r.json(); })
             .then(job => {
                 if (job.status === 'running') {
-                    if (progressText) progressText.textContent = `Генерация внешности... ${Math.round(job.elapsed)}с`;
+                    if (progressText) progressText.textContent = t('character.vision_progress', { sec: Math.round(job.elapsed) });
                     appearancePollTimer = setTimeout(poll, 1000);
                     return;
                 }
                 if (job.status === 'done' && job.result) applyResult(job.result);
-                else if (job.status === 'cancelled') showToast('Генерация отменена', 'info');
-                else showToast('Ошибка: ' + (job.error || 'Неизвестная ошибка'), 'error', 5000);
+                else if (job.status === 'cancelled') showToast(t('character.vision_cancelled'), 'info');
+                else showToast(t('js.error_prefix') + (job.error || ''), 'error', 5000);
                 finish();
             })
             .catch(err => {
-                showToast('Ошибка: ' + err.message, 'error', 5000);
+                showToast(t('js.error_prefix') + err.message, 'error', 5000);
                 finish();
             });
     }
 
     fetch(`/character/generate_appearance/${characterId}`, { method: 'POST' })
-        .then(async r => { const d = await r.json(); if (!r.ok && !d.job_id) throw new Error(d.error || 'Ошибка запуска'); return d; })
+        .then(async r => { const d = await r.json(); if (!r.ok && !d.job_id) throw new Error(d.error || t('error.generation_failed')); return d; })
         .then(data => {
             appearanceJobId = data.job_id;
             poll();
         })
         .catch(err => {
-            showToast('Ошибка генерации: ' + err.message, 'error', 5000);
+            showToast(t('character.vision_generating') + ': ' + err.message, 'error', 5000);
             finish();
         });
 }

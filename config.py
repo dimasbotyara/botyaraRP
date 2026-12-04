@@ -62,6 +62,9 @@ class Config:
     SESSION_COOKIE_SAMESITE = 'Lax'
 
     DEFAULT_SITE_NAME = 'AI Roleplay'
+    # Язык по умолчанию, если ни cookie, ни настройка аккаунта, ни
+    # Accept-Language браузера не дали поддерживаемый язык.
+    DEFAULT_LANGUAGE = os.environ.get('DEFAULT_LANGUAGE', 'ru')
     DEFAULT_LM_STUDIO_HOST = '127.0.0.1'
     DEFAULT_LM_STUDIO_PORT = 1234
     DEFAULT_GLOBAL_SYSTEM_PROMPT = 'Ты — ролплей-персонаж. Отвечай в стиле своего персонажа, будь креативным и интересным.'

@@ -1,18 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Вход — {{ site_name }}{% endblock %}
+{% block title %}{{ t('auth.login.title') }} — {{ site_name }}{% endblock %}
 
 {% block content %}
 <div class="auth-container">
     <div class="auth-card">
-        <h1 class="auth-title">Вход</h1>
-        <p class="auth-subtitle">Войдите в {{ site_name }}</p>
+        {# Переключатель языка доступен и до входа: выбор запоминается в cookie. #}
+        <div class="auth-language-switcher" role="radiogroup" aria-label="{{ t('auth.language_switch') }}">
+            {% for lang in language_choices %}
+            <a href="?lang={{ lang.code }}" hreflang="{{ lang.code }}"
+               class="auth-language-link {{ 'active' if locale == lang.code }}"
+               aria-current="{{ 'true' if locale == lang.code else 'false' }}">{{ lang.flag }} {{ lang.native }}</a>
+            {% endfor %}
+        </div>
+
+        <h1 class="auth-title">{{ t('auth.login.title') }}</h1>
+        <p class="auth-subtitle">{{ t('auth.login.subtitle', site=site_name) }}</p>
 
         <form method="POST" class="auth-form">
             {{ form.hidden_tag() }}
 
             <div class="form-group">
                 <label for="username">{{ form.username.label.text }}</label>
-                {{ form.username(class="form-input", id="username", placeholder="Введите логин", autocomplete="username") }}
+                {{ form.username(class="form-input", id="username", placeholder=t('auth.username_placeholder'), autocomplete="username") }}
                 {% for error in form.username.errors %}
                     <span class="form-error">{{ error }}</span>
                 {% endfor %}
@@ -21,19 +30,19 @@
             <div class="form-group">
                 <label for="password">{{ form.password.label.text }}</label>
                 <div class="password-wrapper">
-                    {{ form.password(class="form-input", id="password", placeholder="Введите пароль", autocomplete="current-password") }}
-                    <button type="button" class="password-toggle" onclick="togglePassword('password', this)" aria-label="Показать пароль" aria-pressed="false"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#eye"></use></svg></button>
+                    {{ form.password(class="form-input", id="password", placeholder=t('auth.password_placeholder'), autocomplete="current-password") }}
+                    <button type="button" class="password-toggle" onclick="togglePassword('password', this)" aria-label="{{ t('auth.show_password') }}" aria-pressed="false"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#eye"></use></svg></button>
                 </div>
                 {% for error in form.password.errors %}
                     <span class="form-error">{{ error }}</span>
                 {% endfor %}
             </div>
 
-            <button type="submit" class="btn btn-primary btn-full">Войти</button>
+            <button type="submit" class="btn btn-primary btn-full">{{ t('auth.login.submit') }}</button>
         </form>
 
         <p class="auth-switch">
-            Нет аккаунта? <a href="{{ url_for('auth.register') }}">Зарегистрироваться</a>
+            {{ t('auth.login.no_account') }} <a href="{{ url_for('auth.register') }}">{{ t('auth.login.register_link') }}</a>
         </p>
     </div>
 </div>
@@ -46,7 +55,7 @@ function togglePassword(inputId, btn) {
     const show = input.type === 'password';
     input.type = show ? 'text' : 'password';
     btn.setAttribute('aria-pressed', show ? 'true' : 'false');
-    btn.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
+    btn.setAttribute('aria-label', show ? t('auth.hide_password') : t('auth.show_password'));
     btn.innerHTML = `<svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#${show ? 'eyeOff' : 'eye'}"></use></svg>`;
 }
 </script>

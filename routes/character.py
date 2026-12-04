@@ -7,6 +7,7 @@ from flask_login import current_user, login_required
 from PIL import Image, ImageOps
 
 from forms import CharacterForm
+from i18n import t
 from models import Character, SiteSettings, db
 from services.access import ban_guard
 from services.jobs import JobCancelled, job_runner
@@ -39,19 +40,19 @@ def save_avatar(file):
     if not raw:
         return ''
     if len(raw) > current_app.config['MAX_AVATAR_SIZE']:
-        raise AvatarError('Файл слишком большой: максимум 10 МБ.')
+        raise AvatarError(t('error.avatar_too_big'))
 
     try:
         img = Image.open(io.BytesIO(raw))
         img.load()  # полное декодирование, чтобы поймать битые файлы
     except Image.DecompressionBombError:
-        raise AvatarError('Изображение слишком большое по разрешению.')
+        raise AvatarError(t('error.image_resolution'))
     except Exception:
-        raise AvatarError('Не удалось прочитать изображение. Поддерживаются JPEG, PNG, GIF и WEBP.')
+        raise AvatarError(t('error.image_unreadable'))
 
     source_format = (img.format or '').upper()
     if source_format not in ALLOWED_IMAGE_FORMATS:
-        raise AvatarError('Поддерживаются только изображения JPEG, PNG, GIF и WEBP.')
+        raise AvatarError(t('error.image_format'))
 
     try:
         # Первый кадр анимации
@@ -90,7 +91,7 @@ def save_avatar(file):
         raise
     except Exception as e:
         current_app.logger.warning(f'Ошибка обработки аватарки: {e}')
-        raise AvatarError('Не удалось обработать изображение. Попробуйте другой файл.')
+        raise AvatarError(t('error.image_process'))
 
     filename = f"{uuid.uuid4().hex}{ext}"
     filepath = os.path.join(current_app.config['UPLOAD_FOLDER'], filename)
@@ -105,7 +106,7 @@ def save_avatar(file):
         except OSError:
             pass
         current_app.logger.error(f'Ошибка сохранения аватарки: {e}')
-        raise AvatarError('Не удалось сохранить файл. Попробуйте ещё раз.')
+        raise AvatarError(t('error.image_save'))
 
     return filename
 
@@ -209,7 +210,7 @@ def delete(character_id):
 
     # Только создатель или админ может удалить
     if character.creator_id != current_user.id and not current_user.is_admin:
-        return jsonify({'error': 'Нет прав'}), 403
+        return jsonify({'error': t('error.forbidden')}), 403
 
     # Удаляем аватарку
     delete_avatar(character.avatar_filename)
@@ -242,18 +243,18 @@ def generate_appearance(character_id):
 
     # Только создатель или админ
     if character.creator_id != current_user.id and not current_user.is_admin:
-        return jsonify({'error': 'Нет прав'}), 403
+        return jsonify({'error': t('error.forbidden')}), 403
 
     if not character.avatar_filename:
-        return jsonify({'error': 'Сначала загрузите аватарку'}), 400
+        return jsonify({'error': t('error.avatar_required')}), 400
 
     settings = SiteSettings.get_settings()
     if not settings.vision_enabled or not settings.vision_model:
-        return jsonify({'error': 'Vision модель не настроена'}), 400
+        return jsonify({'error': t('error.vision_not_configured')}), 400
 
     image_path = os.path.join(current_app.config['UPLOAD_FOLDER'], character.avatar_filename)
     if not os.path.exists(image_path):
-        return jsonify({'error': 'Файл аватарки не найден'}), 404
+        return jsonify({'error': t('error.avatar_not_found')}), 404
 
     # Одна активная задача на персонажа: повторный клик не плодит потоки
     existing = job_runner.find_running('vision', current_user.id, character_id=character_id)
@@ -283,9 +284,9 @@ def generate_appearance(character_id):
 def _get_own_job_or_404(job_id):
     job = job_runner.get(job_id)
     if not job:
-        return None, (jsonify({'error': 'Задача не найдена'}), 404)
+        return None, (jsonify({'error': t('error.job_not_found')}), 404)
     if job.user_id != current_user.id and not current_user.is_admin:
-        return None, (jsonify({'error': 'Нет прав'}), 403)
+        return None, (jsonify({'error': t('error.forbidden')}), 403)
     return job, None
 
 

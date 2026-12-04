@@ -2,6 +2,7 @@ from flask import Blueprint, jsonify, render_template, request
 from flask_login import current_user, login_required
 from sqlalchemy import or_
 
+from i18n import t
 from models import Character, character_stats_map
 
 main_bp = Blueprint('main', __name__)
@@ -40,7 +41,8 @@ def index():
     # Агрегаты одним набором групповых запросов вместо N+1 (аудит п. 45)
     char_stats = character_stats_map(c.id for c in characters)
     return render_template('main/index.html', characters=characters,
-                           char_stats=char_stats, search_query=search_query)
+                           char_stats=char_stats, search_query=search_query,
+                           nothing_found_text=t('main.nothing_found'))
 
 
 @main_bp.route('/api/search_characters')

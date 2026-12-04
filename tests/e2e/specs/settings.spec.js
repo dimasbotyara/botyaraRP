@@ -1,28 +1,108 @@
-// Настройки: переключение темы и акцента, светлая тема на скриншоте.
-// Радиокнопки визуально скрыты (display:none) — кликаем по label.
+// Настройки: оверлей поверх экрана, размытие фона, закрытие по клику вне
+// панели и Esc, переключение темы и языка (RU/EN).
 const { test, expect } = require('@playwright/test');
 const { login, expectScreenshot } = require('../helpers');
 
-test('переключение на светлую тему', async ({ page }, testInfo) => {
+async function openSettings(page) {
+  await page.locator('#settings-toggle').click();
+  await expect(page.locator('#settings-overlay')).toHaveClass(/open/);
+}
+
+test('настройки открываются оверлеем и закрываются кликом вне панели', async ({ page }) => {
+  await login(page);
+  await page.goto('/');
+  await expect(page.locator('#settings-overlay')).not.toHaveClass(/open/);
+  await openSettings(page);
+
+  // Фон под панелью размыт, панель — диалог над текущим экраном
+  const backdrop = page.locator('.settings-backdrop');
+  await expect(backdrop).toBeVisible();
+  const filter = await backdrop.evaluate(el => getComputedStyle(el).backdropFilter
+    || getComputedStyle(el).webkitBackdropFilter);
+  expect(filter).toContain('blur');
+  await expect(page.locator('#settings-panel')).toHaveAttribute('role', 'dialog');
+
+  // Клик по затемнённому фону вне панели закрывает настройки
+  await page.mouse.click(8, 8);
+  await expect(page.locator('#settings-overlay')).not.toHaveClass(/open/);
+});
+
+test('Esc закрывает настройки, кнопка ✕ тоже', async ({ page }) => {
+  await login(page);
+  await page.goto('/');
+  await openSettings(page);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#settings-overlay')).not.toHaveClass(/open/);
+
+  await openSettings(page);
+  await page.locator('.settings-close-btn').click();
+  await expect(page.locator('#settings-overlay')).not.toHaveClass(/open/);
+});
+
+test('прямой адрес /settings/ открывает оверлей над главной', async ({ page }) => {
   await login(page);
   await page.goto('/settings/');
+  await expect(page).toHaveURL(/panel=settings/);
+  await expect(page.locator('#settings-overlay')).toHaveClass(/open/);
+  // Под оверлеем настоящая страница, а не пустой экран
+  await expect(page.locator('.character-card').first()).toBeAttached();
+});
+
+test('переключение на светлую тему', async ({ page }, testInfo) => {
+  await login(page);
+  await page.goto('/?panel=settings');
   // Пользователь общий для проектов — сначала явно возвращаем тёмную
-  await page.click('label.theme-option:has(input[value="dark"])');
+  await page.click('label.theme-option:has(input[name="theme"][value="dark"])');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.click('label.theme-option:has(input[value="light"])');
+  await page.click('label.theme-option:has(input[name="theme"][value="light"])');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('input[name="theme"][value="light"]')).toBeChecked();
   await expectScreenshot(page, testInfo, 'settings-light.png', { fullPage: true });
-  // Перезагрузка сохраняет выбор
+  // Перезагрузка сохраняет выбор и открытую панель
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('input[name="theme"][value="light"]')).toBeChecked();
+  await page.click('label.theme-option:has(input[name="theme"][value="dark"])');
 });
 
 test('смена акцентного цвета', async ({ page }) => {
   await login(page);
-  await page.goto('/settings/');
+  await page.goto('/?panel=settings');
   await page.click('label.color-option:has(input[value="blue"])');
   await expect(page.locator('input[name="accent_color"][value="blue"]')).toBeChecked();
   await page.reload();
   await expect(page.locator('input[name="accent_color"][value="blue"]')).toBeChecked();
+});
+
+test('переключение языка RU/EN в настройках и сохранение выбора', async ({ page }) => {
+  await login(page);
+  await page.goto('/?panel=settings');
+  const panel = page.locator('#settings-panel');
+
+  await page.click('label.theme-option:has(input[name="language"][value="en"])');
+  await expect(panel).toContainText('Interface language');
+  await expect(panel).toContainText('Accent color');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  // Язык сохраняется: панель остаётся открытой после перерисовки
+  await expect(page.locator('#settings-overlay')).toHaveClass(/open/);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+
+  await page.click('label.theme-option:has(input[name="language"][value="ru"])');
+  await expect(panel).toContainText('Акцентный цвет');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+});
+
+test('английский язык интерфейса после входа', async ({ page }) => {
+  await login(page);
+  await page.goto('/?panel=settings');
+  await page.click('label.theme-option:has(input[name="language"][value="en"])');
+  await page.goto('/');
+  await expect(page.locator('h1')).toHaveText('Characters');
+  await expect(page.locator('#character-search')).toHaveAttribute('placeholder', /Search characters/);
+  await page.goto('/leaderboard/');
+  await expect(page.locator('h1')).toContainText('Leaderboard');
+  // Возвращаем русский, чтобы не влиять на другие спеки
+  await page.goto('/?panel=settings');
+  await page.click('label.theme-option:has(input[name="language"][value="ru"])');
 });

@@ -1,12 +1,44 @@
 ![AI Roleplay — your stories and characters](docs/banners/banner-en.svg)
 
-**English** · [Русский](README.ru.md)
+**🇬🇧 English** · [🇷🇺 Русский](README.ru.md)
 
-# AI Roleplay
+# 🎭 AI Roleplay
 
 A web app for roleplaying with AI characters through a local LM Studio API. Create characters, run multiple chats, customize the interface, rate messages, and manage site settings.
 
-## Screenshots
+> 🌍 The interface is available in **Russian** and **English** with automatic detection from the browser locale. You can switch the language at any time in the settings overlay.
+
+## ✨ Features
+
+- 🎭 **Characters** — avatars, first message, behavior prompt, appearance, private characters
+- 💬 **Chats** — streaming replies, generation queue, stop & regenerate, message editing
+- 👍 **Ratings** — likes and dislikes with a characters leaderboard
+- 🎨 **Customization** — dark/light theme, 14 Catppuccin accent colors
+- 🌐 **Localization** — RU/EN with browser-locale auto-detection
+- 🪟 **Settings overlay** — the panel opens over the current screen; the background is blurred, click outside or press Esc to close
+- 👑 **Admin panel** — users, bans, logs, backups, model settings
+- 🔐 **Security** — CSRF everywhere, login rate limits, POST-only logout, IP/account bans
+
+## 🌐 Interface language
+
+The language is resolved in this order:
+
+1. the `lang` cookie (explicit choice, also set by the switch on the sign-in pages);
+2. the account setting saved from the settings overlay;
+3. the browser's `Accept-Language` header — auto-detection;
+4. `DEFAULT_LANGUAGE` (Russian) as a fallback.
+
+The detected language is deliberately **not** written to a cookie: until the user picks a language explicitly, changing the browser locale changes the interface too.
+
+Switch the language in the settings overlay (**⚙️ → Interface language**) or with the `?lang=en` / `?lang=ru` links on the sign-in page. Server-side messages (validation errors, flash messages, API errors) and JavaScript dialogs follow the same language. The dictionaries live in `i18n.py` (RU/EN keys are identical — a test enforces this); client-side strings arrive as `window.I18N` and are rendered by `t`/`tn` from `static/js/main.js`.
+
+Want another language? Add a dictionary to `i18n.py`, register it in `LANGUAGES` and `LANGUAGE_CHOICES` — the rest (cookie, switch UI, admin labels, form labels) works automatically.
+
+## 🪟 Settings overlay
+
+Settings are **not a separate page**: the panel lives in `base.html` and opens over the current screen from the ⚙️ button in the navigation. While it is open, the rest of the interface is blurred (`.settings-backdrop` with `backdrop-filter`); clicking outside the panel, pressing Esc, or the ✕ button closes it. A direct visit to `/settings/` opens the same overlay on top of the main page, so the blurred background is always a real screen of the app.
+
+## 🖼️ Screenshots
 
 Captured with Playwright and Chromium on an isolated test instance with demo characters and seeded messages. Model generation was stubbed; these screenshots do not demonstrate a real model connection.
 
@@ -18,7 +50,7 @@ Captured with Playwright and Chromium on an isolated test instance with demo cha
 | --- | --- |
 | ![Sign in](docs/screenshots/login.png) | ![Mobile chat](docs/screenshots/chat-mobile.png) |
 
-## Local setup
+## 🚀 Local setup
 
 1. Install Python 3.12 and [LM Studio](https://lmstudio.ai/). Download a model and start LM Studio's OpenAI-compatible API server.
 2. Create a virtual environment and install dependencies:
@@ -56,7 +88,7 @@ Captured with Playwright and Chromium on an isolated test instance with demo cha
 
 The SQLite database is created at `instance/app.db` and uploads are stored in `static/uploads/`; neither is tracked by Git.
 
-### Database migrations (Alembic)
+### 🗂️ Database migrations (Alembic)
 
 The schema is managed by [Flask-Migrate](https://flask-migrate.readthedocs.io/) (audit item 47). On startup the app applies migrations to a fresh database; a legacy database created before migrations gets missing columns added and is stamped with the current revision — data is preserved.
 
@@ -68,11 +100,11 @@ flask --app app db current            # current database revision
 
 Revisions live in `migrations/versions/`; batch mode (`render_as_batch`) is enabled for SQLite.
 
-### CSS structure
+### 🎨 CSS structure
 
-Styles are split by component (audit item 51): `static/css/tokens.css` (palette and themes), `base.css`, `buttons.css`, `forms.css`, `characters.css`, `chat.css`, `chat-input.css`, `settings.css`, `leaderboard.css`, `admin.css`, `logs.css`, `profile.css`, `toast.css`, `typing.css`, `components.css`, `responsive.css`. The include order in `templates/base.html` reproduces the old monolith's cascade — effective styles are unchanged.
+Styles are split by component (audit item 51): `static/css/tokens.css` (palette and themes), `base.css`, `buttons.css`, `forms.css`, `characters.css`, `chat.css`, `chat-input.css`, `settings.css`, `leaderboard.css`, `admin.css`, `logs.css`, `profile.css`, `toast.css`, `typing.css`, `components.css`, `responsive.css`. The include order in `templates/base.html` reproduces the old monolith's cascade — effective styles are unchanged. The settings overlay styles (`.settings-overlay`, `.settings-backdrop`, `.settings-panel`) live in `settings.css`.
 
-### Deployment notes
+### 🛠️ Deployment notes
 
 - **Prefer a single process.** The generation queue is shared across processes via `instance/queue.db` (SQLite, audit item 21), so concurrency and cancellation work between workers on the same machine. The login rate limiter and background vision jobs still live in process memory, so scaling with `THREADS` is preferred over more workers.
 - `/healthz` returns `{"status": "ok"}` for health checks.
@@ -82,13 +114,15 @@ Styles are split by component (audit item 51): `static/css/tokens.css` (palette 
 - Backups merge by natural keys (username, creator+name, …), never overwrite existing passwords, skip records with broken references, and commit atomically. The restore upload size is limited by `MAX_CONTENT_LENGTH_MB`.
 - Vision appearance descriptions run as background jobs with progress and cancellation (audit item 50): the page is not blocked and repeated clicks do not spawn duplicate jobs.
 
-## Tests
+## ✅ Tests
 
 Run backend regression tests with `python -m unittest discover -s tests -v`. They use temporary databases and a stubbed model, not a real LM Studio server. The markdown renderer's XSS tests run on Node (`node tests/test_markdown.js`) and are also invoked by the unittest suite when Node is available.
 
+`tests/test_i18n.py` covers locale resolution (cookie → account → `Accept-Language`), RU/EN dictionary parity, plural forms and the settings overlay markup.
+
 For a manual end-to-end check without a real model, start the stub `python tests/fake_lm_studio.py 12345` and point the admin settings at `127.0.0.1:12345`.
 
-### E2E and visual regression (Playwright)
+### 🎭 E2E and visual regression (Playwright)
 
 ```bash
 npm ci
@@ -96,8 +130,16 @@ npx playwright install chromium   # browsers are only needed for e2e
 npm run e2e                       # the app is started automatically (seed data + LM Studio stub)
 ```
 
-Specs live in `tests/e2e/specs/` (login, main page, chat with streaming and cancellation, settings/themes, admin) and run in two projects: desktop and mobile. Screenshots are compared against committed baselines (`toHaveScreenshot`); while a baseline is missing the test attaches the screenshot to the report instead of failing. Create baselines with `npm run e2e:update` and commit them. CI (`Tests / e2e`) installs browsers automatically and uploads the report as an artifact.
+Specs live in `tests/e2e/specs/` (login, main page, chat with streaming and cancellation, settings overlay and themes, RU/EN switching, admin) and run in two projects: desktop and mobile. Screenshots are compared against committed baselines (`toHaveScreenshot`); while a baseline is missing the test attaches the screenshot to the report instead of failing. Create baselines with `npm run e2e:update` and commit them. CI (`Tests / e2e`) installs browsers automatically and uploads the report as an artifact.
 
-## Icons
+## 🖌️ Icons
 
 The interface icons that previously used Nerd Font now use a local SVG sprite from [Lucide](https://lucide.dev/). License: [static/ICON-LICENSE.txt](static/ICON-LICENSE.txt). Decorative emoji remain in the interface.
+
+---
+
+<div align="center">
+
+🎭 **Create characters · Tell stories · Have fun** 💜
+
+</div>

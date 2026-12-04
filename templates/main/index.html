@@ -4,18 +4,18 @@
 {% block content %}
 <div class="page-container">
     <div class="page-header">
-        <h1>Персонажи</h1>
-        <a href="{{ url_for('character.create') }}" class="btn btn-primary">+ Создать персонажа</a>
+        <h1>{{ t('main.title') }}</h1>
+        <a href="{{ url_for('character.create') }}" class="btn btn-primary">+ {{ t('main.create') }}</a>
     </div>
 
     <div class="search-bar">
         <input type="text"
                id="character-search"
                class="form-input search-input"
-               placeholder="🔍 Поиск персонажей по имени или описанию..."
+               placeholder="{{ t('main.search_placeholder') }}"
                value="{{ search_query }}"
                autocomplete="off"
-               aria-label="Поиск персонажей">
+               aria-label="{{ t('main.search_aria') }}">
     </div>
 
     <div class="characters-grid" id="characters-grid">
@@ -47,8 +47,8 @@
                         {% endif %}
 
                         <div class="character-meta">
-                            <span class="meta-item" title="Чатов">💬 {{ cstats.total_chats }}</span>
-                            <span class="meta-item" title="Рейтинг">
+                            <span class="meta-item" title="{{ t('main.meta_chats') }}">💬 {{ cstats.total_chats }}</span>
+                            <span class="meta-item" title="{{ t('main.meta_rating') }}">
                                 {% if cstats.rating > 0 %}👍 +{{ cstats.rating }}
                                 {% elif cstats.rating < 0 %}👎 {{ cstats.rating }}
                                 {% else %}➖ 0{% endif %}
@@ -60,17 +60,17 @@
                 {% if char.creator_id == current_user.id or current_user.is_admin %}
                 <div class="character-actions">
                     {% if char.creator_id == current_user.id %}
-                    <a href="{{ url_for('character.edit', character_id=char.id) }}" class="btn-icon" title="Редактировать" aria-label="Редактировать персонажа"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#edit"></use></svg></a>
+                    <a href="{{ url_for('character.edit', character_id=char.id) }}" class="btn-icon" title="{{ t('chat.edit') }}" aria-label="{{ t('main.edit_aria') }}"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#edit"></use></svg></a>
                     {% endif %}
-                    <button class="btn-icon btn-danger-icon" title="Удалить" aria-label="Удалить персонажа" data-name="{{ char.name }}" onclick="deleteCharacter({{ char.id }}, this.dataset.name)"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg></button>
+                    <button class="btn-icon btn-danger-icon" title="{{ t('common.delete') }}" aria-label="{{ t('main.delete_aria') }}" data-name="{{ char.name }}" onclick="deleteCharacter({{ char.id }}, this.dataset.name)"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg></button>
                 </div>
                 {% endif %}
             </div>
             {% endfor %}
         {% else %}
             <div class="empty-state">
-                <p>Персонажей пока нет 😢</p>
-                <a href="{{ url_for('character.create') }}" class="btn btn-primary">Создать первого!</a>
+                <p>{{ t('main.empty') }}</p>
+                <a href="{{ url_for('character.create') }}" class="btn btn-primary">{{ t('main.create_first') }}</a>
             </div>
         {% endif %}
     </div>
@@ -81,6 +81,7 @@
 <script>
 // Динамический поиск: debounce + отмена устаревших запросов (аудит п. 26).
 const searchInput = document.getElementById('character-search');
+const nothingFoundText = {{ nothing_found_text | tojson }};
 let searchAbort = null;
 let searchSeq = 0;
 
@@ -94,7 +95,7 @@ const runSearch = debounce(query => {
             if (seq !== searchSeq || !Array.isArray(chars)) return;
             const grid = document.getElementById('characters-grid');
             if (chars.length === 0) {
-                grid.innerHTML = '<div class="empty-state"><p>Ничего не найдено 🔍</p></div>';
+                grid.innerHTML = '<div class="empty-state"><p>' + escapeHtml(nothingFoundText) + '</p></div>';
                 return;
             }
             grid.innerHTML = chars.map(c => `
@@ -110,8 +111,8 @@ const runSearch = debounce(query => {
                             <h3 class="character-name">${c.is_private ? '👻 ' : ''}${escapeHtml(c.name)}</h3>
                             ${c.appearance ? `<p class="character-appearance">${escapeHtml(c.appearance.substring(0, 120))}${c.appearance.length > 120 ? '...' : ''}</p>` : ''}
                             <div class="character-meta">
-                                <span class="meta-item" title="Чатов">💬 ${c.total_chats}</span>
-                                <span class="meta-item" title="Рейтинг">
+                                <span class="meta-item" title="${escapeAttribute(t('main.meta_chats'))}">💬 ${c.total_chats}</span>
+                                <span class="meta-item" title="${escapeAttribute(t('main.meta_rating'))}">
                                     ${c.rating > 0 ? '👍 +' + c.rating : c.rating < 0 ? '👎 ' + c.rating : '➖ 0'}
                                 </span>
                             </div>
@@ -128,7 +129,7 @@ searchInput.addEventListener('input', function() {
 });
 
 function deleteCharacter(id, name) {
-    showConfirm(`Удалить персонажа "${name}"? Все чаты будут удалены!`, { danger: true, confirmText: 'Удалить' }).then(ok => {
+    showConfirm(t('js.delete_character_confirm', { name: name }), { danger: true, confirmText: t('js.delete') }).then(ok => {
         if (!ok) return;
         fetch(`/character/delete/${id}`, { method: 'POST' })
             .then(r => r.json())

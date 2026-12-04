@@ -4,6 +4,7 @@ import tempfile
 import zipfile
 from datetime import datetime
 
+from i18n import t
 from models import ActivityLog, Ban, Character, Chat, Message, SiteSettings, User, db
 
 
@@ -84,19 +85,19 @@ def restore_backup(zip_path, upload_folder):
         with zipfile.ZipFile(zip_path, 'r') as zf:
             # Читаем JSON
             if 'backup.json' not in zf.namelist():
-                return False, 'Файл backup.json не найден в архиве', stats
+                return False, t('backup.no_json'), stats
 
             json_str = zf.read('backup.json').decode('utf-8')
             data = json.loads(json_str)
 
             if not isinstance(data, dict) or data.get('version') != 1:
                 version = data.get('version') if isinstance(data, dict) else None
-                return False, f'Неподдерживаемая версия бэкапа: {version}', stats
+                return False, t('backup.unsupported_version', version=version), stats
 
             for section in ('users', 'characters', 'chats', 'messages', 'bans'):
                 value = data.get(section, [])
                 if not isinstance(value, list) or any(not isinstance(x, dict) for x in value):
-                    return False, f'Повреждённый бэкап: секция {section} должна быть списком объектов', stats
+                    return False, t('backup.corrupted_section', section=section), stats
 
             # === Одна транзакция на все данные (только flush до конца) ===
             restore_site_settings(data.get('site_settings', {}))
@@ -110,13 +111,13 @@ def restore_backup(zip_path, upload_folder):
         db.session.commit()
     except zipfile.BadZipFile:
         db.session.rollback()
-        return False, 'Архив повреждён или не является ZIP-файлом', stats
+        return False, t('backup.bad_zip'), stats
     except json.JSONDecodeError as e:
         db.session.rollback()
-        return False, f'Ошибка парсинга JSON: {str(e)}', stats
+        return False, t('backup.json_error', error=e), stats
     except Exception as e:
         db.session.rollback()
-        return False, f'Ошибка восстановления: {str(e)}', stats
+        return False, t('backup.restore_error', error=e), stats
 
     # === Картинки — только после успешного коммита БД ===
     try:
@@ -149,9 +150,9 @@ def restore_backup(zip_path, upload_folder):
                     except Exception:
                         stats['images_failed'] += 1
     except Exception as e:
-        return True, f'Данные восстановлены, но картинки не извлечены: {e}', stats
+        return True, t('backup.images_error', error=e), stats
 
-    message = 'Бэкап успешно восстановлен'
+    message = t('backup.restored')
     if stats['skipped_invalid']:
         message += f' (пропущено записей с битыми ссылками: {stats["skipped_invalid"]})'
     if stats['images_failed']:

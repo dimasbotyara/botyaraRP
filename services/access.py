@@ -12,6 +12,8 @@ IP совпадает с забаненным (общий NAT/прокси мо�
 from flask import jsonify, render_template
 from flask_login import current_user
 
+from i18n import t
+
 
 def can_access_character(character, user=None):
     """Приватного персонажа видят только создатель и админ."""
@@ -36,5 +38,5 @@ def ban_guard(json=True):
     if not ban:
         return None
     if json:
-        return jsonify({'error': 'Ваш аккаунт заблокирован'}), 403
+        return jsonify({'error': t('error.account_banned')}), 403
     return render_template('auth/banned.html', ban=ban), 403

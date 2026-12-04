@@ -7,6 +7,8 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from i18n import t
+
 db = SQLAlchemy()
 logger = logging.getLogger(__name__)
 
@@ -84,6 +86,9 @@ class User(UserMixin, db.Model):
     personalization = db.Column(db.Text, default='')
     accent_color = db.Column(db.String(30), default='mauve')
     theme = db.Column(db.String(10), default='dark')  # 'dark' или 'light'
+    # Язык интерфейса: 'ru', 'en' или None — «не выбран явно». При None
+    # язык определяется по cookie и Accept-Language браузера (i18n.get_locale).
+    language = db.Column(db.String(5), nullable=True, default=None)
     token_limit_per_hour = db.Column(db.Integer, default=32000)
     tokens_used_this_hour = db.Column(db.Integer, default=0)
     token_usage_reset_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -170,25 +175,25 @@ class Ban(db.Model):
 
     def time_remaining(self):
         if self.is_permanent:
-            return "Навсегда"
+            return t('ban.forever')
         if self.expires_at:
             remaining = self.expires_at - datetime.utcnow()
             if remaining.total_seconds() <= 0:
-                return "Истёк"
+                return t('ban.expired')
             days = remaining.days
             hours, rem = divmod(remaining.seconds, 3600)
             minutes, seconds = divmod(rem, 60)
             parts = []
             if days > 0:
-                parts.append(f"{days}д")
+                parts.append(t('ban.days', n=days))
             if hours > 0:
-                parts.append(f"{hours}ч")
+                parts.append(t('ban.hours', n=hours))
             if minutes > 0:
-                parts.append(f"{minutes}м")
+                parts.append(t('ban.minutes', n=minutes))
             if seconds > 0:
-                parts.append(f"{seconds}с")
-            return " ".join(parts) if parts else "Меньше секунды"
-        return "Неизвестно"
+                parts.append(t('ban.seconds', n=seconds))
+            return " ".join(parts) if parts else t('ban.less_than_second')
+        return t('ban.unknown')
 
 
 class Character(db.Model):
