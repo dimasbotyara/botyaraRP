@@ -291,15 +291,13 @@ body.settings-open {
     }
 }
 
-/* Кнопка настроек в навигации — <button>, стилизуем как .nav-link */
-#settings-toggle {
+/* Кнопка настроек в навигации — <button> с классом .nav-link: размер и
+   иконку берёт оттуда, здесь только сбрасываем вид кнопки браузера.
+   Селектор по классу (не по id), чтобы .nav-link:hover оставался сильнее. */
+button.nav-link {
     background: none;
     border: none;
     cursor: pointer;
-    color: var(--text-main);
-    font: inherit;
-}
-
-#settings-toggle:hover {
+    /* Как у ссылок навигации: a { color: var(--accent) } */
     color: var(--accent);
 }
