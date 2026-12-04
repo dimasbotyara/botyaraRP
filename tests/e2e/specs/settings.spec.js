@@ -27,6 +27,25 @@ test('настройки открываются оверлеем и закрыв
   await expect(page.locator('#settings-overlay')).not.toHaveClass(/open/);
 });
 
+test('размытие плавно меняется и учитывает настройку уменьшения движения', async ({ page }) => {
+  await login(page);
+  await page.goto('/');
+  const backdrop = page.locator('.settings-backdrop');
+  const transition = await backdrop.evaluate(el => getComputedStyle(el).transitionProperty);
+  expect(transition).toContain('backdrop-filter');
+  await openSettings(page);
+  await expect.poll(async () => backdrop.evaluate(el => getComputedStyle(el).backdropFilter))
+    .toContain('blur(7px)');
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => backdrop.evaluate(el => getComputedStyle(el).backdropFilter))
+    .toContain('blur(0px)');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openSettings(page);
+  expect(await backdrop.evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s');
+  expect(await backdrop.evaluate(el => getComputedStyle(el).backdropFilter)).toContain('blur(7px)');
+});
+
 test('Esc закрывает настройки, кнопка ✕ тоже', async ({ page }) => {
   await login(page);
   await page.goto('/');

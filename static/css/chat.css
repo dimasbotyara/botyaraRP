@@ -255,6 +255,7 @@
 }
 
 .message-bot-body .message-content {
+    font-family: 'Lora Variable', Georgia, serif;
     font-size: 0.92rem;
     line-height: 1.6;
     white-space: pre-wrap;
@@ -288,7 +289,7 @@
 }
 
 .rendered-markdown .md-code {
-    font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
+    font-family: 'JetBrains Mono Variable', ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
     font-size: 0.86em;
     background: var(--bg-surface0);
     border-radius: 4px;
@@ -306,7 +307,7 @@
 }
 
 .rendered-markdown .md-code-block code {
-    font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
+    font-family: 'JetBrains Mono Variable', ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
     font-size: 0.84rem;
     color: var(--text-main);
     background: none;
