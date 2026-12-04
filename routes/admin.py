@@ -137,6 +137,32 @@ def set_user_token_limit(user_id):
     return jsonify({'success': True, 'new_limit': new_limit})
 
 
+@admin_bp.route('/user/<int:user_id>/admin', methods=['POST'])
+@admin_required
+def set_user_admin(user_id):
+    """Выдать/снять права администратора (обновляет и БД, и admins.txt)."""
+    from services.admin_service import set_admin
+
+    user = User.query.get_or_404(user_id)
+    data = request.get_json(silent=True) or {}
+    make_admin = bool(data.get('is_admin'))
+
+    # Свои права менять нельзя — защита от случайного самопонижения
+    # и от потери последнего админа (аналогично бану самого себя).
+    if user.id == current_user.id:
+        return jsonify({'error': t('flash.cannot_change_own_admin')}), 400
+
+    try:
+        set_admin(user, make_admin)
+    except OSError:
+        return jsonify({'error': t('flash.admins_file_error')}), 500
+
+    log_activity(
+        f'{"Выданы" if make_admin else "Сняты"} права администратора: {user.username} (через админку)',
+        level='action', category='admin')
+    return jsonify({'success': True, 'is_admin': user.is_admin})
+
+
 @admin_bp.route('/ban', methods=['POST'])
 @admin_required
 def ban_user():
@@ -370,6 +396,10 @@ def restore_backup_route():
 
         if success:
             SiteSettings.invalidate_cache()
+            # admins.txt остаётся источником прав: применяем его поверх
+            # восстановленной базы, чтобы права не «переехали» из бэкапа.
+            from services.admin_service import sync_from_file
+            sync_from_file(force=True)
             log_activity(f'Бэкап восстановлен: {stats}', level='action', category='admin')
 
         return jsonify({

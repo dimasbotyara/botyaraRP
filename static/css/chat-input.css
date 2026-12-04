@@ -173,8 +173,9 @@
     }
 
     .chat-input {
-        font-size: 1rem;
-        /* 16px чтобы iOS не зумил при фокусе! */
+        /* Именно 16px (не rem!): iOS Safari зумит страницу при фокусе
+           на поле с шрифтом меньше 16px. */
+        font-size: 16px;
         padding: 6px 0;
         min-height: 22px;
     }
@@ -217,21 +218,10 @@
     }
 }
 
-/* ============================================================
-   ФИКС: iOS Safari visual viewport resize
-   Когда открывается клавиатура, поле не уезжает
-   ============================================================ */
-
-@supports (-webkit-touch-callout: none) {
-    /* iOS only */
-    .chat-layout {
-        height: -webkit-fill-available;
-    }
-
-    .chat-main {
-        height: 100%;
-    }
-}
+/* iOS Safari: высота чата считается через 100dvh (см. chat.css) —
+   прежний хак -webkit-fill-available игнорировал высоту навигации.
+   Клавиатуру на iOS дополнительно страхует visualViewport-фикс
+   в templates/chat/chat.html. */
 
 /* Дополнительная подсветка при фокусе (для JS-класса) */
 .chat-input-wrapper.input-focused {

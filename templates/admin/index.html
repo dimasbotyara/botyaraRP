@@ -117,6 +117,7 @@
         <!-- Пользователи -->
         <div class="admin-section admin-section-wide">
             <h2>{{ t('admin.users_link') }}</h2>
+            <p class="form-hint admins-file-hint">{{ t('admin.users.admins_file_hint') }}</p>
             <div class="admin-table-wrapper">
                 <table class="admin-table">
                     <thead>
@@ -156,12 +157,29 @@
                             <td>{{ user.tokens_used_this_hour }}</td>
                             <td>{{ format_datetime(user.created_at) }}</td>
                             <td>
-                                {% if not user.is_admin %}
-                                <button class="btn btn-sm btn-danger"
-                                        data-username="{{ user.username }}" onclick="document.getElementById('ban-username').value=this.dataset.username;">
-                                    {{ t('admin.users.ban') }}
-                                </button>
-                                {% endif %}
+                                <div class="row-actions">
+                                    {% if user.id != current_user.id %}
+                                    {% if user.is_admin %}
+                                    <button class="btn btn-sm btn-secondary btn-admin-toggle"
+                                            data-username="{{ user.username }}"
+                                            onclick="toggleAdmin({{ user.id }}, this.dataset.username, false)"
+                                            aria-label="{{ t('admin.users.revoke_admin_aria', user=user.username) }}">
+                                        👑 {{ t('admin.users.revoke_admin') }}
+                                    </button>
+                                    {% else %}
+                                    <button class="btn btn-sm btn-secondary btn-admin-toggle"
+                                            data-username="{{ user.username }}"
+                                            onclick="toggleAdmin({{ user.id }}, this.dataset.username, true)"
+                                            aria-label="{{ t('admin.users.make_admin_aria', user=user.username) }}">
+                                        👑 {{ t('admin.users.make_admin') }}
+                                    </button>
+                                    <button class="btn btn-sm btn-danger"
+                                            data-username="{{ user.username }}" onclick="document.getElementById('ban-username').value=this.dataset.username;">
+                                        {{ t('admin.users.ban') }}
+                                    </button>
+                                    {% endif %}
+                                    {% endif %}
+                                </div>
                             </td>
                         </tr>
                         {% endfor %}

@@ -1,4 +1,5 @@
 """Общая база для тестов: временная SQLite-база и заглушки модели."""
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -14,11 +15,25 @@ class AppTestCase(unittest.TestCase):
     def setUp(self):
         self.tempdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.tempdir.cleanup)
+        # admins.txt — во временную папку, фоновый поток выключен:
+        # синхронизация на запросах остаётся и проверяется тестами.
         with patch.object(Config, 'SQLALCHEMY_DATABASE_URI', 'sqlite:///' + self.tempdir.name + '/test.db'), \
-             patch.object(Config, 'UPLOAD_FOLDER', self.tempdir.name + '/uploads'):
+             patch.object(Config, 'UPLOAD_FOLDER', self.tempdir.name + '/uploads'), \
+             patch.object(Config, 'ADMINS_FILE', self.tempdir.name + '/admins.txt'), \
+             patch.object(Config, 'ADMINS_FILE_WATCH', False):
             self.app = create_app()
         self.app.config.update(TESTING=True, WTF_CSRF_ENABLED=self.CSRF_ENABLED)
         self.client = self.app.test_client()
+
+    @property
+    def admins_file(self):
+        return self.app.config['ADMINS_FILE']
+
+    def write_admins(self, content):
+        with open(self.admins_file, 'w', encoding='utf-8') as f:
+            f.write(content)
+        # Сбрасываем mtime-кеш, чтобы правка в том же тике применилась.
+        os.utime(self.admins_file, None)
 
     def tearDown(self):
         with self.app.app_context():
@@ -32,6 +47,11 @@ class AppTestCase(unittest.TestCase):
             user.display_name = username
             db.session.add(user)
             db.session.commit()
+            if is_admin:
+                # Файл — источник прав: фиксируем админа и в admins.txt,
+                # иначе синхронизация на следующем запросе снимет права.
+                from services.admin_service import set_admin
+                set_admin(user, True)
             return user.id
 
     def login(self, username, password='password123'):

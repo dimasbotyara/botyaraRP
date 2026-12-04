@@ -61,14 +61,9 @@ Captured with Playwright and Chromium on an isolated test instance with demo cha
    pip install -r requirements.txt
    ```
 
-3. Copy `.env.example` to `.env` and set `SECRET_KEY` to a random value:
+3. `.env` is created **automatically** on first launch: the app copies `.env.example` and generates a random `SECRET_KEY` itself (the file gets `0600` permissions). No manual copying needed — sessions survive restarts out of the box.
 
-   ```bash
-   cp .env.example .env
-   python -c "import secrets; print(secrets.token_hex(32))"  # paste into SECRET_KEY
-   ```
-
-   Without `SECRET_KEY` the app generates a temporary random key at startup and sessions reset on every restart. There is no hardcoded fallback secret.
+   If `.env` already exists but `SECRET_KEY` is empty, a key is appended automatically. You can set your own key at any time; the `SECRET_KEY` environment variable takes precedence over the file.
 4. Start the app:
 
    ```bash
@@ -78,13 +73,27 @@ Captured with Playwright and Chromium on an isolated test instance with demo cha
    ```
 
    By default the app listens on `127.0.0.1:5100`. `HOST`, `PORT`, `THREADS` and other options are documented in `.env.example`.
-5. Open `http://127.0.0.1:5100`, register, then grant yourself admin rights **from the server console** (registration never grants admin):
+5. Open `http://127.0.0.1:5100`, register, then grant yourself admin rights by adding your nickname to `admins.txt` in the project root (see below) or from the server console:
 
    ```bash
    flask --app app make-admin <your-username>
    ```
 
    Configure the LM Studio address, model, context size and response reserve in the admin panel. The default server-side address is `127.0.0.1:1234`.
+
+### 👑 Admins: the admins.txt file
+
+Admin rights are managed via `admins.txt` in the project root (override the path with the `ADMINS_FILE` variable). There is no auto-admin by username: registration alone never grants rights.
+
+- The file is created on first launch; existing admins from the database are added to it automatically.
+- Nicknames can be separated by **spaces, newlines, commas or semicolons** — mix them freely: `alice, bob  carol; dave`. Case does not matter; anything after `#` is a comment.
+- Changes apply **in real time**: a background thread checks the file every second, plus a sync on every request. No restart needed.
+- A nickname of a not-yet-registered user is kept — rights are granted right at registration.
+- Granting/revoking rights **via the admin panel** (👑 buttons on the users page) and the `flask make-admin` / `flask revoke-admin` CLI commands also update the file, preserving comments.
+- The file is the source of truth: deleting it recreates it from the current database admins; to revoke everyone, clear its contents instead. Restoring a backup does not change the admin list — the file is applied on top.
+- You cannot change your own rights via the panel (protects against accidental self-demotion); use the file or the CLI.
+
+`admins.txt` is not tracked by Git (just like `.env`).
 
 The SQLite database is created at `instance/app.db` and uploads are stored in `static/uploads/`; neither is tracked by Git.
 

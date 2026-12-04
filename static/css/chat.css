@@ -7,8 +7,16 @@
 
 .chat-layout {
     display: flex;
-    height: calc(100vh - 56px);
+    /* 100vh — запасной вариант; 100dvh корректно учитывает адресную
+       строку мобильных браузеров (панель не прячется и не обрезается). */
+    height: calc(100vh - var(--nav-total-h));
     overflow: hidden;
+}
+
+@supports (height: 100dvh) {
+    .chat-layout {
+        height: calc(100dvh - var(--nav-total-h));
+    }
 }
 
 /* ============================================================
@@ -39,6 +47,8 @@
     flex: 1;
     overflow-y: auto;
     padding: 0.35rem;
+    /* Скролл списка не «протягивается» на страницу за сайдбаром. */
+    overscroll-behavior: contain;
 }
 
 .sidebar-chat-item {
@@ -46,7 +56,7 @@
     align-items: center;
     border-radius: 10px;
     margin-bottom: 2px;
-    transition: background 0.15s;
+    transition: background 0.15s, box-shadow 0.15s;
     position: relative;
 }
 
@@ -58,9 +68,42 @@
     opacity: 1;
 }
 
+/* Выбранный чат: акцентная подложка-градиент, тонкая рамка и полоска
+   слева. Полоска — псевдоэлемент, поэтому текст не прыгает вбок
+   (раньше border-left сдвигал содержимое на 3px). */
 .sidebar-chat-item.active {
-    background: rgba(var(--accent-rgb), 0.15);
-    border-left: 3px solid var(--accent);
+    background: linear-gradient(90deg,
+        rgba(var(--accent-rgb), 0.22),
+        rgba(var(--accent-rgb), 0.08));
+    box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.35);
+}
+
+.sidebar-chat-item.active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--accent);
+}
+
+.sidebar-chat-item.active .chat-title {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.sidebar-chat-item.active .chat-meta {
+    color: var(--text-sub0);
+}
+
+.sidebar-chat-item.active .btn-icon-tiny {
+    opacity: 0.7;
+}
+
+.sidebar-chat-item.active .btn-icon-tiny:hover {
+    opacity: 1;
 }
 
 .sidebar-chat-link {
@@ -174,6 +217,8 @@
     /* Без smooth на каждом фрагменте стрима (аудит п. 39):
        автоскролл управляется в JS, плавный — только у кнопки «вниз». */
     scroll-behavior: auto;
+    /* Инерционный скролл не дёргает страницу за пределами ленты. */
+    overscroll-behavior: contain;
 }
 
 /* ============================================================

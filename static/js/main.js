@@ -94,6 +94,15 @@ function debounce(func, wait) {
     }
 })();
 
+// Цвет адресной строки мобильного браузера совпадает с темой сайта.
+function syncThemeColor() {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    meta.setAttribute('content', light ? '#e6e9ef' : '#181825');
+}
+syncThemeColor();
+
 // ===== Копирование =====
 function copyToClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -382,6 +391,35 @@ function showToast(message, type = 'info', duration = 2500) {
         toast.classList.add('toast-fade-out');
         setTimeout(() => toast.remove(), 300);
     }, duration);
+}
+
+// ============================================================
+// АДМИНИСТРАТОРЫ (кнопки в админке; сервер обновляет и БД, и admins.txt)
+// ============================================================
+
+function toggleAdmin(userId, username, makeAdmin) {
+    const message = makeAdmin
+        ? t('js.confirm_grant_admin', { user: username })
+        : t('js.confirm_revoke_admin', { user: username });
+    showConfirm(message, {
+        danger: !makeAdmin,
+        confirmText: makeAdmin ? t('admin.users.make_admin') : t('admin.users.revoke_admin'),
+    }).then(ok => {
+        if (!ok) return;
+        fetch(`/admin/user/${userId}/admin`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ is_admin: makeAdmin }),
+        })
+        .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || t('common.error')); return d; })
+        .then(d => {
+            if (d.success) {
+                showToast(d.is_admin ? t('js.admin_granted') : t('js.admin_revoked'), 'success');
+                setTimeout(() => location.reload(), 700);
+            }
+        })
+        .catch(err => showToast(t('js.error_prefix') + err.message, 'error'));
+    });
 }
 
 console.log('%c✨ botyaraRP loaded!', 'color: #cba6f7; font-size: 14px; font-weight: bold;');
