@@ -31,7 +31,7 @@
     color: var(--text-dim);
     white-space: nowrap;
     flex-shrink: 0;
-    font-family: monospace;
+    font-family: 'JetBrains Mono Variable', monospace;
     font-size: 0.78rem;
 }
 

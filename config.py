@@ -61,7 +61,7 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = 'Lax'
 
-    DEFAULT_SITE_NAME = 'AI Roleplay'
+    DEFAULT_SITE_NAME = 'botyaraRP'
     # Язык по умолчанию, если ни cookie, ни настройка аккаунта, ни
     # Accept-Language браузера не дали поддерживаемый язык.
     DEFAULT_LANGUAGE = os.environ.get('DEFAULT_LANGUAGE', 'ru')

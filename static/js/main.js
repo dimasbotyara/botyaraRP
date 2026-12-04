@@ -384,4 +384,4 @@ function showToast(message, type = 'info', duration = 2500) {
     }, duration);
 }
 
-console.log('%c✨ AI Roleplay loaded!', 'color: #cba6f7; font-size: 14px; font-weight: bold;');
+console.log('%c✨ botyaraRP loaded!', 'color: #cba6f7; font-size: 14px; font-weight: bold;');

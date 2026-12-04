@@ -152,27 +152,33 @@
     justify-content: center;
     padding: 1.25rem;
     visibility: hidden;
-    opacity: 0;
     pointer-events: none;
-    transition: opacity 0.25s ease, visibility 0.25s ease;
+    transition: visibility 0s linear 0.4s;
 }
 
 .settings-overlay.open {
     visibility: visible;
-    opacity: 1;
     pointer-events: auto;
+    transition-delay: 0s;
 }
 
 .settings-backdrop {
     position: absolute;
     inset: 0;
+    background: rgba(0, 0, 0, 0);
+    -webkit-backdrop-filter: blur(0px) saturate(1);
+    backdrop-filter: blur(0px) saturate(1);
+    transition: background-color 0.4s ease, -webkit-backdrop-filter 0.4s ease,
+                backdrop-filter 0.4s ease;
+}
+
+.settings-overlay.open .settings-backdrop {
     background: rgba(0, 0, 0, 0.45);
-    /* Основной эффект из запроса: интерфейс под меню настроек блюрится. */
     -webkit-backdrop-filter: blur(7px) saturate(0.9);
     backdrop-filter: blur(7px) saturate(0.9);
 }
 
-[data-theme="light"] .settings-backdrop {
+[data-theme="light"] .settings-overlay.open .settings-backdrop {
     background: rgba(40, 44, 60, 0.22);
 }
 
@@ -189,12 +195,14 @@
     border-radius: 18px;
     box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
     outline: none;
+    opacity: 0;
     transform: translateY(14px) scale(0.985);
-    transition: transform 0.25s ease;
+    transition: opacity 0.4s ease, transform 0.4s ease;
     overflow: hidden;
 }
 
 .settings-overlay.open .settings-panel {
+    opacity: 1;
     transform: translateY(0) scale(1);
 }
 
@@ -286,6 +294,7 @@ body.settings-open {
 
 @media (prefers-reduced-motion: reduce) {
     .settings-overlay,
+    .settings-backdrop,
     .settings-panel {
         transition: none;
     }

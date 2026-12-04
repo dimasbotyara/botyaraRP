@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 class SiteSettings(db.Model):
     __tablename__ = 'site_settings'
     id = db.Column(db.Integer, primary_key=True)
-    site_name = db.Column(db.String(200), default='AI Roleplay')
+    site_name = db.Column(db.String(200), default='botyaraRP')
     lm_studio_host = db.Column(db.String(200), default='127.0.0.1')
     lm_studio_port = db.Column(db.Integer, default=1234)
     rp_model = db.Column(db.String(200), default='')

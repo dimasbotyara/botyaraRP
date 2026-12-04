@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
-<title id="title">AI Roleplay</title><desc id="desc">Создавай персонажей и исследуй новые миры.</desc>
+<title id="title">botyaraRP</title><desc id="desc">Создавай персонажей и исследуй новые миры.</desc>
 <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#181825"/><stop offset="1" stop-color="#30294c"/></linearGradient><linearGradient id="accent"><stop stop-color="#cba6f7"/><stop offset="1" stop-color="#89b4fa"/></linearGradient></defs>
 <rect width="1200" height="320" rx="24" fill="url(#bg)"/><circle cx="1040" cy="42" r="190" fill="#cba6f7" opacity=".07"/><circle cx="875" cy="300" r="180" fill="#89b4fa" opacity=".05"/>
 <path d="M742 51h365a23 23 0 0 1 23 23v153a23 23 0 0 1-23 23h-44l-31 28v-28H742a23 23 0 0 1-23-23V74a23 23 0 0 1 23-23z" fill="#313244" stroke="#585b70" stroke-width="2"/>
@@ -8,7 +8,7 @@
 <rect x="750" y="148" width="321" height="9" rx="4.5" fill="#a6adc8" opacity=".7"/><rect x="750" y="169" width="280" height="9" rx="4.5" fill="#a6adc8" opacity=".45"/><rect x="750" y="190" width="190" height="9" rx="4.5" fill="#a6adc8" opacity=".3"/>
 <path d="M1090 178l5 12 12 5-12 5-5 12-5-12-12-5 12-5z" fill="#f9e2af"/>
 <text x="70" y="77" fill="#cba6f7" font-family="Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="2">ЛОКАЛЬНЫЙ ИИ · БЕСКОНЕЧНЫЕ ИСТОРИИ</text>
-<text x="70" y="153" fill="#cdd6f4" font-family="Arial,sans-serif" font-size="60" font-weight="700">AI Roleplay</text>
+<text x="70" y="153" fill="#cdd6f4" font-family="Arial,sans-serif" font-size="60" font-weight="700">botyaraRP</text>
 <rect x="70" y="175" width="75" height="4" rx="2" fill="url(#accent)"/>
 <text x="70" y="219" fill="#cdd6f4" font-family="Arial,sans-serif" font-size="20" font-weight="700">ТВОИ ИСТОРИИ. ТВОИ ПЕРСОНАЖИ.</text>
 <text x="70" y="254" fill="#a6adc8" font-family="Arial,sans-serif" font-size="18">Создавай персонажей и исследуй новые миры.</text></svg>

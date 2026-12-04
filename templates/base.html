@@ -6,6 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}{{ site_name }}{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fonts.css') }}">
     {# CSS разбит по компонентам (аудит п. 51). Порядок = порядок каскада,
        прежний монолит style.css разделён без изменения итоговых стилей. #}
     {% for css_file in ['tokens', 'base', 'buttons', 'forms', 'characters', 'chat',

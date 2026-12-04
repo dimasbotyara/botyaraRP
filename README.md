@@ -1,8 +1,8 @@
-![AI Roleplay — your stories and characters](docs/banners/banner-en.svg)
+![botyaraRP — your stories and characters](docs/banners/banner-en.svg)
 
 **🇬🇧 English** · [🇷🇺 Русский](README.ru.md)
 
-# 🎭 AI Roleplay
+# 🎭 botyaraRP
 
 A web app for roleplaying with AI characters through a local LM Studio API. Create characters, run multiple chats, customize the interface, rate messages, and manage site settings.
 
@@ -131,6 +131,12 @@ npm run e2e                       # the app is started automatically (seed data 
 ```
 
 Specs live in `tests/e2e/specs/` (login, main page, chat with streaming and cancellation, settings overlay and themes, RU/EN switching, admin) and run in two projects: desktop and mobile. Screenshots are compared against committed baselines (`toHaveScreenshot`); while a baseline is missing the test attaches the screenshot to the report instead of failing. Create baselines with `npm run e2e:update` and commit them. CI (`Tests / e2e`) installs browsers automatically and uploads the report as an artifact.
+
+## Local assets
+
+Interface scripts, styles and SVG icons are served from `static/`, not a CDN. Inter Variable, Manrope Variable, Lora Variable and JetBrains Mono Variable fonts (including Cyrillic) and their licenses are in `static/fonts/`. Server-side Python dependencies and the LM Studio model must be obtained separately; chat requires a running model server.
+
+An existing database keeps its configured site name; change it in the admin settings if needed.
 
 ## 🖌️ Icons
 

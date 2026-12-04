@@ -160,12 +160,12 @@ def create_app():
         try:
             values = SiteSettings.get_cached_values()
             return {
-                'site_name': values.get('site_name') or 'AI Roleplay',
+                'site_name': values.get('site_name') or 'botyaraRP',
                 'site_settings': None,
             }
         except Exception:
             return {
-                'site_name': 'AI Roleplay',
+                'site_name': 'botyaraRP',
                 'site_settings': None,
             }
 
