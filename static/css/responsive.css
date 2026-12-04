@@ -430,9 +430,12 @@
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
+        /* Переходы — мгновенно (0s, как ожидает e2e); анимации —
+           0.01ms, чтобы события animationend всё ещё срабатывали. */
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
+        transition-duration: 0s !important;
+        scroll-behavior: auto !important;
     }
 }
 
