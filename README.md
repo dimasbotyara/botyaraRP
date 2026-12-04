@@ -25,8 +25,10 @@ The language is resolved in this order:
 
 1. the `lang` cookie (explicit choice, also set by the switch on the sign-in pages);
 2. the account setting saved from the settings overlay;
-3. the browser's `Accept-Language` header — auto-detection on the first visit;
+3. the browser's `Accept-Language` header — auto-detection;
 4. `DEFAULT_LANGUAGE` (Russian) as a fallback.
+
+The detected language is deliberately **not** written to a cookie: until the user picks a language explicitly, changing the browser locale changes the interface too.
 
 Switch the language in the settings overlay (**⚙️ → Interface language**) or with the `?lang=en` / `?lang=ru` links on the sign-in page. Server-side messages (validation errors, flash messages, API errors) and JavaScript dialogs follow the same language. The dictionaries live in `i18n.py` (RU/EN keys are identical — a test enforces this); client-side strings arrive as `window.I18N` and are rendered by `t`/`tn` from `static/js/main.js`.
 

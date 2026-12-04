@@ -86,9 +86,14 @@ class LocaleDetectionTests(AppTestCase):
         self.assertIn('lang=en', response.headers.get('Set-Cookie', ''))
         self.assertIn('Sign in', response.get_data(as_text=True))
 
-    def test_detected_language_is_persisted_in_cookie(self):
+    def test_detected_language_is_not_pinned_in_cookie(self):
+        # Автоопределение не фиксируется: иначе смена локали в браузере
+        # перестала бы влиять на язык сайта.
         response = self.client.get('/auth/login', headers=EN_HEADERS)
-        self.assertIn('lang=en', response.headers.get('Set-Cookie', ''))
+        self.assertNotIn('lang=en', response.headers.get('Set-Cookie', ''))
+        self.assertEqual(response.headers.get('Content-Language', ''), '')
+        response = self.client.get('/auth/login', headers=RU_HEADERS)
+        self.assertIn('lang="ru"', response.get_data(as_text=True))
 
 
 class AuthenticatedLanguageTests(AppTestCase):
@@ -104,14 +109,17 @@ class AuthenticatedLanguageTests(AppTestCase):
         self.assertIn('Characters', html)
         self.assertIn('Create character', html)
 
-    def test_fixed_language_wins_over_browser_header(self):
-        # Залогинились без заголовка — язык зафиксирован в cookie,
-        # последующая смена браузера не переключает язык без запроса.
+    def test_explicit_choice_wins_over_browser_header(self):
+        # Явный выбор (?lang=) важнее заголовка браузера, пока живёт cookie.
         self.login('alice')
-        html = self.client.get('/', headers=EN_HEADERS).get_data(as_text=True)
-        self.assertIn('Персонажи', html)
+        self.client.get('/auth/login?lang=en')
         html = self.client.get('/', headers=RU_HEADERS).get_data(as_text=True)
-        self.assertIn('Персонажи', html)
+        self.assertIn('Characters', html)
+        # Автоопределение работает, пока выбора нет: заходим «чистым» клиентом
+        # на страницу входа (гостей с главной уводит на логин).
+        fresh = self.app.test_client()
+        html = fresh.get('/auth/login', headers=EN_HEADERS).get_data(as_text=True)
+        self.assertIn('lang="en"', html)
 
     def test_switch_language_in_settings_overlay(self):
         self.login('alice')

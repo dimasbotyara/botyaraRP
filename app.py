@@ -169,29 +169,25 @@ def create_app():
                 'site_settings': None,
             }
 
-    # Важно: сессии Flask ставят Set-Cookie с no-store и затирают прежний
-    # заголовок, поэтому cookie языка выставляется здесь, последним
-    # after_request, — а не при рендере настроек.
+    # Cookie языка — носитель ТОЛЬКО явного выбора. Автоопределение по
+    # Accept-Language не фиксируется, иначе сайт «прилипал» бы к локали
+    # первого визита и переставал слушать браузер.
     #
-    # 1) случай ?lang=... (переключатель на страницах входа) — явный выбор;
-    # 2) выбор в оверлее настроек (g.language_selected в /settings/update);
-    # 3) первый визит без явного выбора — фиксируем автоопределение по
-    #    Accept-Language, чтобы страницы входа и оверлей уже были на нём.
+    # Важно: сессии Flask ставят Set-Cookie с no-store и затирают прежний
+    # заголовок, поэтому cookie выставляется здесь, последним after_request,
+    # — а не при рендере страниц.
+    #
+    # 1) ?lang=... на страницах входа и в любых ссылках — явный выбор;
+    # 2) выбор в оверлее настроек (g.language_selected из /settings/update).
     @app.after_request
     def persist_language_cookie(response):
         try:
-            from i18n import COOKIE_NAME, normalize_language, set_language_cookie
+            from i18n import normalize_language, set_language_cookie
             lang = normalize_language(request.args.get('lang'))
             if not lang:
                 lang = getattr(g, 'language_selected', None)
-            if not lang:
-                if request.cookies.get(COOKIE_NAME):
-                    return response
-                from flask_login import current_user
-                if current_user.is_authenticated and getattr(current_user, 'language', None):
-                    return response
-                lang = i18n.get_locale()
-            set_language_cookie(response, lang)
+            if lang:
+                set_language_cookie(response, lang)
         except Exception:
             logging.getLogger(__name__).debug('Не удалось сохранить язык в cookie')
         return response
