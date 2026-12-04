@@ -17,8 +17,10 @@
                         <th>{{ t('admin.users.th_login') }}</th>
                         <th>{{ t('admin.users.th_display') }}</th>
                         <th>{{ t('admin.users.th_ip') }}</th>
+                        {% if token_limit_enabled %}
                         <th>{{ t('admin.users.th_limit') }}</th>
                         <th>{{ t('admin.users.th_used') }}</th>
+                        {% endif %}
                         <th>{{ t('admin.users.th_registered') }}</th>
                         <th>{{ t('admin.users.th_actions') }}</th>
                     </tr>
@@ -34,6 +36,7 @@
                         </td>
                         <td>{{ user.get_display_name() }}</td>
                         <td>{{ user.last_ip or '—' }}</td>
+                        {% if token_limit_enabled %}
                         <td>
                             <div class="inline-edit">
                                 <input type="number" class="form-input form-input-sm inline-input"
@@ -48,7 +51,8 @@
                                 </button>
                             </div>
                         </td>
-                        <td>{{ user.tokens_used_this_hour }}</td>
+                        <td>{{ user.current_tokens_used }}</td>
+                        {% endif %}
                         <td>{{ format_datetime(user.created_at) }}</td>
                         <td>
                             <div class="row-actions">
@@ -79,7 +83,7 @@
                     </tr>
                     {% endfor %}
                     {% if not users %}
-                    <tr><td colspan="7" class="empty-row">{{ t('admin.users.no_users') }}</td></tr>
+                    <tr><td colspan="{{ 7 if token_limit_enabled else 5 }}" class="empty-row">{{ t('admin.users.no_users') }}</td></tr>
                     {% endif %}
                 </tbody>
             </table>

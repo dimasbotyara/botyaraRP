@@ -108,6 +108,13 @@ def _env_float(name, default):
         return default
 
 
+def _env_bool(name, default=False):
+    val = os.environ.get(name)
+    if val is None:
+        return default
+    return str(val).strip().lower() in ('1', 'true', 'yes', 'on')
+
+
 class Config:
     SECRET_KEY = _secret_key()
     SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL') or (
@@ -136,6 +143,8 @@ class Config:
     DEFAULT_LM_STUDIO_HOST = '127.0.0.1'
     DEFAULT_LM_STUDIO_PORT = 1234
     DEFAULT_GLOBAL_SYSTEM_PROMPT = 'Ты — ролплей-персонаж. Отвечай в стиле своего персонажа, будь креативным и интересным.'
+    # Лимит токенов в час опционален и выключен по умолчанию.
+    TOKEN_LIMIT_ENABLED = _env_bool('TOKEN_LIMIT_ENABLED', False)
     DEFAULT_TOKEN_LIMIT_PER_HOUR = 32000
     DEFAULT_CONTEXT_SIZE = _env_int('LM_CONTEXT_SIZE', 8000)  # токенов, переопределяется в админке
     DEFAULT_MAX_RESPONSE_TOKENS = _env_int('LM_MAX_RESPONSE_TOKENS', 2048)

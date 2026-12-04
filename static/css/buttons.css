@@ -65,11 +65,12 @@
 .btn-icon {
     background: none;
     border: none;
+    color: var(--accent);
     cursor: pointer;
     font-size: 1.1rem;
     padding: 0.3rem;
     border-radius: 6px;
-    transition: background 0.2s;
+    transition: background 0.2s, opacity 0.2s;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -79,13 +80,10 @@
     background: var(--hover-bg);
 }
 
-.btn-danger-icon:hover {
-    background: rgba(var(--ctp-red-rgb), 0.15);
-}
-
 .btn-icon-inline {
     background: none;
     border: none;
+    color: var(--accent);
     cursor: pointer;
     font-size: 0.85rem;
     padding: 0.1rem 0.25rem;
@@ -101,6 +99,7 @@
 .btn-icon-tiny {
     background: none;
     border: none;
+    color: var(--accent);
     cursor: pointer;
     font-size: 0.8rem;
     padding: 0.15rem;
@@ -108,6 +107,21 @@
     opacity: 0;
     transition: all 0.2s;
     flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn-icon-tiny:hover {
+    background: var(--hover-bg);
+}
+
+.btn-danger-icon {
+    color: var(--ctp-red);
+}
+
+.btn-danger-icon:hover {
+    background: rgba(var(--ctp-red-rgb), 0.15);
 }
 
 /* Лёгкий тактильный отклик на нажатие — в конце каскада, чтобы

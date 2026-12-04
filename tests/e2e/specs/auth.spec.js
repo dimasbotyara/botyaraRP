@@ -31,3 +31,17 @@ test('выход через POST-форму в навбаре', async ({ page })
   await page.goto('/');
   await expect(page).toHaveURL(/\/auth\/login/);
 });
+
+test('ник сохраняется при смене языка и переключении вход/регистрация', async ({ page }) => {
+  await page.goto('/auth/login');
+  await page.fill('#username', 'my_test_nick');
+  await page.click('.auth-language-link[hreflang="en"]');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('#username')).toHaveValue('my_test_nick');
+  await page.click('.auth-switch a');
+  await expect(page).toHaveURL(/\/auth\/register/);
+  await expect(page.locator('#username')).toHaveValue('my_test_nick');
+  await page.click('.auth-language-link[hreflang="ru"]');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page.locator('#username')).toHaveValue('my_test_nick');
+});

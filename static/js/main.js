@@ -225,6 +225,40 @@ function renderMarkdown(text) {
     return html;
 }
 
+// ===== Сохранение ника на страницах входа/регистрации =====
+(function initAuthUsernamePersistence() {
+    if (typeof sessionStorage === 'undefined') return;
+    const STORAGE_KEY = 'botyararp_auth_username';
+    try {
+        if (document.querySelector('.nav-logout-form')) {
+            sessionStorage.removeItem(STORAGE_KEY);
+            return;
+        }
+        const usernameInput = document.querySelector('.auth-form #username');
+        if (!usernameInput) return;
+
+        if (!usernameInput.value) {
+            const saved = sessionStorage.getItem(STORAGE_KEY);
+            if (saved) usernameInput.value = saved;
+        } else {
+            sessionStorage.setItem(STORAGE_KEY, usernameInput.value);
+        }
+
+        const sync = () => {
+            try {
+                if (usernameInput.value) sessionStorage.setItem(STORAGE_KEY, usernameInput.value);
+                else sessionStorage.removeItem(STORAGE_KEY);
+            } catch (e) {}
+        };
+
+        usernameInput.addEventListener('input', sync);
+        usernameInput.addEventListener('change', sync);
+        document.querySelectorAll('.auth-language-link, .auth-switch a').forEach(link => {
+            link.addEventListener('click', sync);
+        });
+    } catch (e) {}
+})();
+
 // ===== Flash автоудаление + рендер markdown на серверных страницах =====
 document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('.flash').forEach(flash => {

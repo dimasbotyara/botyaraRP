@@ -38,6 +38,17 @@ class MigrationTests(AppTestCase):
                 diff = compare_metadata(ctx, db.metadata)
             self.assertEqual(diff, [], f'Схема разошлась с моделями: {diff}')
 
+    def test_legacy_ai_roleplay_site_name_migrated_to_botyararp(self):
+        from flask_migrate import downgrade, upgrade
+        with self.app.app_context():
+            s = SiteSettings.get_settings()
+            s.site_name = 'AI Roleplay'
+            db.session.commit()
+            downgrade(revision='c3f1a2b4d5e6')
+            upgrade()
+            db.session.expire_all()
+            self.assertEqual(SiteSettings.query.first().site_name, 'botyaraRP')
+
 
 class LegacyAdoptionTests(unittest.TestCase):
     def test_old_database_without_alembic_version_is_adopted(self):

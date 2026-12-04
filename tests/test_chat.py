@@ -115,11 +115,26 @@ class ChatTests(unittest.TestCase):
         # A failed generation can be retried without removing older replies.
         self.assertIsNone(self.client.post(f'/chat/regenerate/{self.chat_id}').json['deleted_message_id'])
 
-    def test_ban_and_token_limit_block_generation_and_regeneration(self):
+    def test_token_limit_is_disabled_by_default(self):
+        self.assertFalse(self.app.config.get('TOKEN_LIMIT_ENABLED'))
         with self.app.app_context():
             user = User.query.filter_by(username='alice').one()
             user.token_limit_per_hour = 0
             db.session.commit()
+        self.assertEqual(self.client.post(f'/chat/regenerate/{self.chat_id}').status_code, 200)
+        def fake_stream(*args, **kwargs):
+            yield 'Ok'
+        with patch('routes.chat.stream_chat_completion', fake_stream):
+            resp = self.client.get(f'/chat/generate/{self.chat_id}', buffered=True)
+        self.assertNotIn('error', resp.get_data(as_text=True))
+
+    def test_ban_and_token_limit_block_generation_and_regeneration(self):
+        self.app.config['TOKEN_LIMIT_ENABLED'] = True
+        with self.app.app_context():
+            user = User.query.filter_by(username='alice').one()
+            user.token_limit_per_hour = 0
+            db.session.commit()
+        self.assertEqual(self.client.post(f'/chat/send/{self.chat_id}', json={'message': 'hi'}).status_code, 429)
         self.assertEqual(self.client.post(f'/chat/regenerate/{self.chat_id}').status_code, 429)
         self.assertIn('error', self.client.get(f'/chat/generate/{self.chat_id}').get_data(as_text=True))
         with self.app.app_context():
@@ -129,6 +144,66 @@ class ChatTests(unittest.TestCase):
             db.session.commit()
         self.assertEqual(self.client.post(f'/chat/regenerate/{self.chat_id}').status_code, 403)
         self.assertIn('error', self.client.get(f'/chat/generate/{self.chat_id}').get_data(as_text=True))
+
+    def test_failed_or_unconfigured_model_charges_zero_tokens(self):
+        from datetime import datetime, timedelta
+        from services.llm_service import LLMError
+        self.app.config['TOKEN_LIMIT_ENABLED'] = True
+        with self.app.app_context():
+            user = User.query.filter_by(username='alice').one()
+            user.tokens_used_this_hour = 0
+            user.token_usage_reset_at = datetime.utcnow() + timedelta(hours=1)
+            SiteSettings.get_settings().rp_model = ''
+            db.session.commit()
+            SiteSettings.invalidate_cache()
+
+        # Отправка сообщения при отключённой модели не должна списывать токены
+        res = self.client.post(f'/chat/send/{self.chat_id}', json={'message': 'привет'})
+        self.assertEqual(res.status_code, 200)
+        gen = self.client.get(f'/chat/generate/{self.chat_id}', buffered=True)
+        self.assertIn('error', gen.get_data(as_text=True))
+        with self.app.app_context():
+            user = User.query.filter_by(username='alice').one()
+            self.assertEqual(user.tokens_used_this_hour, 0)
+            SiteSettings.get_settings().rp_model = 'mock'
+            db.session.commit()
+            SiteSettings.invalidate_cache()
+
+        # Ошибка модели до получения ответа тоже не должна списывать токены
+        def failing_stream(*args, **kwargs):
+            raise LLMError('LM Studio offline')
+            yield  # pragma: no cover
+
+        with patch('routes.chat.stream_chat_completion', failing_stream):
+            gen2 = self.client.get(f'/chat/generate/{self.chat_id}', buffered=True)
+            self.assertIn('LM Studio offline', gen2.get_data(as_text=True))
+        with self.app.app_context():
+            user = User.query.filter_by(username='alice').one()
+            self.assertEqual(user.tokens_used_this_hour, 0)
+
+        # После успешного ответа токены списываются
+        def ok_stream(*args, **kwargs):
+            yield 'Ответ модели'
+
+        with patch('routes.chat.stream_chat_completion', ok_stream):
+            gen3 = self.client.get(f'/chat/generate/{self.chat_id}', buffered=True)
+            self.assertIn('Ответ модели', gen3.get_data(as_text=True))
+        with self.app.app_context():
+            user = User.query.filter_by(username='alice').one()
+            self.assertGreater(user.tokens_used_this_hour, 0)
+
+    def test_expired_token_usage_shows_zero(self):
+        from datetime import datetime, timedelta
+        self.app.config['TOKEN_LIMIT_ENABLED'] = True
+        with self.app.app_context():
+            user = User.query.filter_by(username='alice').one()
+            user.tokens_used_this_hour = 700
+            user.token_usage_reset_at = datetime.utcnow() - timedelta(days=60)
+            db.session.commit()
+            self.assertEqual(user.current_tokens_used, 0)
+        html = self.client.get('/?panel=settings').get_data(as_text=True)
+        self.assertIn('(использовано: 0)', html)
+        self.assertNotIn('(использовано: 700)', html)
 
     def test_private_characters_not_in_public_leaderboard(self):
         response = self.client.get('/leaderboard/')

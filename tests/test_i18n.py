@@ -201,6 +201,25 @@ class SettingsOverlayTests(AppTestCase):
         html = client.get('/auth/login', headers=EN_HEADERS).get_data(as_text=True)
         self.assertNotIn('id="settings-overlay"', html)
 
+    def test_settings_hint_removed_and_icons_added(self):
+        html_ru = self.client.get('/?panel=settings', headers=RU_HEADERS).get_data(as_text=True)
+        self.assertNotIn('Кликните вне окна', html_ru)
+        self.assertNotIn('settings-panel-hint', html_ru)
+        for icon in ('#globe', '#moon', '#palette', '#user', '#sparkles', '#shield', '#atSign', '#calendar'):
+            self.assertIn(icon, html_ru)
+        # По умолчанию лимит токенов выключен и не показывается
+        self.assertNotIn('Лимит токенов/час:', html_ru)
+
+        self.client.post('/settings/update', json={'field': 'language', 'value': 'en'})
+        html_en = self.client.get('/?panel=settings', headers=EN_HEADERS).get_data(as_text=True)
+        self.assertNotIn('Click outside the panel', html_en)
+
+    def test_auth_language_links_preserve_next_param(self):
+        client = self.app.test_client()
+        html = client.get('/auth/login?next=/leaderboard/', headers=RU_HEADERS).get_data(as_text=True)
+        self.assertIn('lang=en', html)
+        self.assertIn('next=/leaderboard/', html)
+
 
 class PageTranslationTests(AppTestCase):
     def setUp(self):

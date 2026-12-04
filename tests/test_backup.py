@@ -180,6 +180,23 @@ class BackupRestoreTests(AppTestCase):
             self.assertEqual(stats['images_added'], 1)
         self.assertTrue(os.path.exists(os.path.join(uploads, 'avatar.png')))
 
+    def test_restore_normalizes_legacy_ai_roleplay_site_name(self):
+        zip_path = self.tempdir.name + '/legacy_name.zip'
+        with zipfile.ZipFile(zip_path, 'w') as zf:
+            zf.writestr('backup.json', json.dumps({
+                'version': 1,
+                'site_settings': {'site_name': 'AI Roleplay'},
+                'users': [],
+                'characters': [],
+                'chats': [],
+                'messages': [],
+                'bans': [],
+            }))
+        with self.app.app_context():
+            success, _, _ = restore_backup(zip_path, self.app.config['UPLOAD_FOLDER'])
+            self.assertTrue(success)
+            self.assertEqual(SiteSettings.query.first().site_name, 'botyaraRP')
+
 
 if __name__ == '__main__':
     unittest.main()

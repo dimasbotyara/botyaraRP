@@ -301,7 +301,10 @@ def restore_site_settings(data):
     if not s:
         s = SiteSettings()
         db.session.add(s)
-    s.site_name = data.get('site_name', s.site_name)
+    raw_site_name = data.get('site_name', s.site_name)
+    if isinstance(raw_site_name, str) and raw_site_name.strip().lower() == 'ai roleplay':
+        raw_site_name = 'botyaraRP'
+    s.site_name = raw_site_name
     s.lm_studio_host = data.get('lm_studio_host', s.lm_studio_host)
     s.lm_studio_port = data.get('lm_studio_port', s.lm_studio_port)
     s.rp_model = data.get('rp_model', s.rp_model)

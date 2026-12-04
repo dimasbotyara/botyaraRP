@@ -217,9 +217,6 @@ def send_message(chat_id):
     chat.updated_at = datetime.utcnow()
     db.session.commit()
 
-    user_tokens = estimate_tokens(user_message)
-    current_user.use_tokens(user_tokens)
-
     return jsonify({
         'success': True,
         'message_id': msg.id,
@@ -265,6 +262,14 @@ def generate_stream(chat_id):
     user_id_val = user.id
     chat_title = chat.title
     char_first_message = character.first_message or ''
+    token_limit_enabled = bool(current_app.config.get('TOKEN_LIMIT_ENABLED', False))
+    last_msg = Message.query.filter_by(chat_id=chat.id).order_by(
+        Message.created_at.desc(), Message.id.desc()).first()
+    pending_user_tokens = (
+        estimate_tokens(last_msg.content)
+        if token_limit_enabled and last_msg and last_msg.role == 'user'
+        else 0
+    )
 
     task_id = f"{user_id_val}_{chat_id_val}_{uuid.uuid4().hex[:8]}"
 
@@ -284,11 +289,13 @@ def generate_stream(chat_id):
             yield from _stream_body(app, task_id, llm_messages, rp_model,
                                     max_response_tokens, chat_id_val,
                                     user_id_val, chat_title, char_first_message,
-                                    client_disconnected)
+                                    client_disconnected, token_limit_enabled,
+                                    pending_user_tokens)
 
     def _stream_body(app, task_id, llm_messages, rp_model, max_response_tokens,
                      chat_id_val, user_id_val, chat_title, char_first_message,
-                     client_disconnected=None):
+                     client_disconnected=None, token_limit_enabled=False,
+                     pending_user_tokens=0):
         ready_event, cancel_flag = generation_queue.enqueue(task_id)
         full_response = ''
         saved = False
@@ -317,9 +324,10 @@ def generate_stream(chat_id):
             if chat_obj:
                 chat_obj.updated_at = datetime.utcnow()
             db.session.commit()
-            user_obj = db.session.get(User, user_id_val)
-            if user_obj:
-                user_obj.use_tokens(estimate_tokens(full_response))
+            if token_limit_enabled:
+                user_obj = db.session.get(User, user_id_val)
+                if user_obj:
+                    user_obj.use_tokens(pending_user_tokens + estimate_tokens(full_response))
             saved = True
             return {'message_id': bot_msg.id, 'created_at': bot_msg.created_at.isoformat()}
 

@@ -5,7 +5,7 @@
 <div class="page-container">
     <div class="page-header">
         <h1>{{ t('main.title') }}</h1>
-        <a href="{{ url_for('character.create') }}" class="btn btn-primary">+ {{ t('main.create') }}</a>
+        <a href="{{ url_for('character.create') }}" class="btn btn-primary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#plus"></use></svg> {{ t('main.create') }}</a>
     </div>
 
     <div class="search-bar">
