@@ -147,6 +147,7 @@ class ChatTests(unittest.TestCase):
 
     def test_failed_or_unconfigured_model_charges_zero_tokens(self):
         from datetime import datetime, timedelta
+
         from services.llm_service import LLMError
         self.app.config['TOKEN_LIMIT_ENABLED'] = True
         with self.app.app_context():
