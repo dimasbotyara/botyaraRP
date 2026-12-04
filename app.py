@@ -91,7 +91,14 @@ def create_app():
     @app.context_processor
     def inject_settings_open():
         from flask import request
-        return {'settings_open': request.args.get('panel') == 'settings'}
+
+        from routes.settings import CATPPUCCIN_ACCENT_COLORS
+        # accent_colors нужен панели настроек на каждой странице: раньше он
+        # передавался только из отдельного роута /settings/.
+        return {
+            'settings_open': request.args.get('panel') == 'settings',
+            'accent_colors': CATPPUCCIN_ACCENT_COLORS,
+        }
 
     # Создаём папки если не существуют
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)

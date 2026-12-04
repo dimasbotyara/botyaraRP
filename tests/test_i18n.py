@@ -4,6 +4,7 @@
 настройки аккаунта, переключение языка, перевод ключевых страниц,
 корректность плюрализации и редирект /settings/ на оверлей.
 """
+import re
 import unittest
 
 from flask import g
@@ -177,6 +178,15 @@ class SettingsOverlayTests(AppTestCase):
         self.assertIn('id="settings-overlay"', html)
         self.assertIn('New chat', html)
         self.assertIn('Send message', html)
+
+    def test_accent_colors_render_in_overlay(self):
+        # Регрессия: после удаления отдельной страницы настроек список
+        # accent_colors перестал передаваться, и секция цветов была пустой.
+        html = self.client.get('/', headers=EN_HEADERS).get_data(as_text=True)
+        colors = re.findall(r'name="accent_color" value="([a-z]+)"', html)
+        self.assertEqual(len(colors), 14, colors)
+        self.assertIn('mauve', colors)
+        self.assertIn('blue', colors)
 
     def test_settings_panel_not_rendered_for_guests(self):
         client = self.app.test_client()
