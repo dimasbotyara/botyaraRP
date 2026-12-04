@@ -13,11 +13,11 @@
             <div class="profile-display-name">
                 {{ profile_user.get_display_name() }}
                 {% if profile_user.is_admin %}
-                <span class="profile-admin-badge">👑 Админ</span>
+                <span class="profile-admin-badge">{{ t('profile.admin_badge') }}</span>
                 {% endif %}
             </div>
             <div class="profile-username">@{{ profile_user.username }}</div>
-            <div class="profile-joined">На сайте с {{ profile_user.created_at.strftime('%d.%m.%Y') }}</div>
+            <div class="profile-joined">{{ t('profile.joined', date=format_date(profile_user.created_at)) }}</div>
         </div>
     </div>
 
@@ -25,15 +25,15 @@
     <div class="profile-stats-grid">
         <div class="profile-stat">
             <span class="profile-stat-value">{{ stats.total_messages }}</span>
-            <span class="profile-stat-label">Сообщений</span>
+            <span class="profile-stat-label">{{ t('profile.stat.messages') }}</span>
         </div>
         <div class="profile-stat">
             <span class="profile-stat-value">{{ stats.total_chats }}</span>
-            <span class="profile-stat-label">Чатов</span>
+            <span class="profile-stat-label">{{ t('profile.stat.chats') }}</span>
         </div>
         <div class="profile-stat">
             <span class="profile-stat-value">{{ stats.total_characters }}</span>
-            <span class="profile-stat-label">Персонажей</span>
+            <span class="profile-stat-label">{{ t('profile.stat.characters') }}</span>
         </div>
         <div class="profile-stat">
             <span class="profile-stat-value">
@@ -41,14 +41,14 @@
                 {% elif stats.total_rating < 0 %}{{ stats.total_rating }}
                 {% else %}0{% endif %}
             </span>
-            <span class="profile-stat-label">Рейтинг</span>
+            <span class="profile-stat-label">{{ t('profile.stat.rating') }}</span>
         </div>
     </div>
 
     <!-- Персонажи -->
     {% if characters %}
     <div class="profile-characters-section">
-        <h2>Персонажи</h2>
+        <h2>{{ t('profile.characters') }}</h2>
         <div class="profile-characters-grid">
             {% for char in characters %}
             <a href="{{ url_for('chat.character_chats', character_id=char.id) }}" class="profile-char-card">
@@ -60,7 +60,7 @@
                 {% endif %}
                 <div class="profile-char-info">
                     <div class="profile-char-name">{% if char.is_private %}👻 {% endif %}{{ char.name }}</div>
-                    <div class="profile-char-meta">{{ char_stats[char.id].total_chats }} чатов</div>
+                    <div class="profile-char-meta">{{ tn('profile.chats_count', char_stats[char.id].total_chats) }}</div>
                 </div>
             </a>
             {% endfor %}

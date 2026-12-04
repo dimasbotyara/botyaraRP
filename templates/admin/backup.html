@@ -1,41 +1,41 @@
 {% extends "base.html" %}
-{% block title %}Бэкапы — {{ site_name }}{% endblock %}
+{% block title %}{{ t('admin.backup.page_title', site=site_name) }}{% endblock %}
 
 {% block content %}
 <div class="page-container" style="max-width: 700px;">
     <div class="page-header">
-        <a href="{{ url_for('admin.index') }}" class="btn btn-secondary">← Назад</a>
-        <h1>💾 Бэкапы</h1>
+        <a href="{{ url_for('admin.index') }}" class="btn btn-secondary">{{ t('common.back') }}</a>
+        <h1>{{ t('admin.backup.heading') }}</h1>
     </div>
 
     <!-- Создание бэкапа -->
     <div class="settings-section">
-        <h2>Создать бэкап</h2>
+        <h2>{{ t('admin.backup.create_title') }}</h2>
         <p style="color: var(--text-sub0); font-size: 0.88rem; margin-bottom: 1rem;">
-            Будет создан ZIP-архив со всеми данными: пользователи, персонажи, чаты, сообщения, настройки и все аватарки.
+            {{ t('admin.backup.create_desc') }}
         </p>
         <form method="POST" action="{{ url_for('admin.create_backup_route') }}">
             <button type="submit" class="btn btn-primary" id="create-backup-btn">
-                <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg> Скачать бэкап
+                <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg> {{ t('admin.backup.download') }}
             </button>
         </form>
     </div>
 
     <!-- Восстановление -->
     <div class="settings-section">
-        <h2>Восстановить из бэкапа</h2>
+        <h2>{{ t('admin.backup.restore_title') }}</h2>
         <p style="color: var(--text-sub0); font-size: 0.88rem; margin-bottom: 0.5rem;">
-            Загрузите ранее созданный ZIP-бэкап. Данные будут объединены с текущими:
+            {{ t('admin.backup.restore_desc') }}
         </p>
         <ul style="color: var(--text-sub0); font-size: 0.82rem; margin-bottom: 1rem; padding-left: 1.5rem;">
-            <li>Существующие пользователи — обновляются (пароль не меняется)</li>
-            <li>Новые пользователи — добавляются</li>
-            <li>Персонажи и чаты — добавляются если не существуют</li>
-            <li>Картинки — добавляются новые, обновляются изменённые, существующие не трогаются</li>
+            <li>{{ t('admin.backup.restore_list1') }}</li>
+            <li>{{ t('admin.backup.restore_list2') }}</li>
+            <li>{{ t('admin.backup.restore_list3') }}</li>
+            <li>{{ t('admin.backup.restore_list4') }}</li>
         </ul>
 
         <div class="form-group">
-            <label for="backup-file">ZIP-файл бэкапа</label>
+            <label for="backup-file">{{ t('admin.backup.zip_label') }}</label>
             <input type="file"
                    id="backup-file"
                    class="form-input"
@@ -44,14 +44,14 @@
         </div>
 
         <button type="button" class="btn btn-primary" id="restore-btn" onclick="restoreBackup()" disabled>
-            <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#refresh"></use></svg> Восстановить
+            <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#refresh"></use></svg> {{ t('admin.backup.restore_btn') }}
         </button>
 
         <!-- Прогресс -->
         <div id="restore-progress" style="display: none; margin-top: 1rem;">
             <div style="display: flex; align-items: center; gap: 0.5rem;">
                 <div class="spinner-small"></div>
-                <span style="color: var(--text-dim); font-size: 0.88rem;">Восстановление...</span>
+                <span style="color: var(--text-dim); font-size: 0.88rem;">{{ t('admin.backup.restoring') }}</span>
             </div>
         </div>
 
@@ -61,11 +61,11 @@
 
     <!-- Предупреждение -->
     <div class="settings-section" style="border-color: var(--ctp-yellow); background: rgba(var(--ctp-yellow-rgb), 0.05);">
-        <h2 style="color: var(--ctp-yellow);">⚠️ Важно</h2>
+        <h2 style="color: var(--ctp-yellow);">{{ t('admin.backup.important') }}</h2>
         <ul style="color: var(--text-sub0); font-size: 0.85rem; padding-left: 1.5rem;">
-            <li>Перед восстановлением рекомендуется сделать текущий бэкап</li>
-            <li>Восстановление НЕ удаляет текущие данные, а объединяет</li>
-            <li>После восстановления может потребоваться перезапуск сервера</li>
+            <li>{{ t('admin.backup.warn1') }}</li>
+            <li>{{ t('admin.backup.warn2') }}</li>
+            <li>{{ t('admin.backup.warn3') }}</li>
         </ul>
     </div>
 </div>
@@ -84,7 +84,7 @@ function restoreBackup() {
     const file = fileInput.files[0];
     if (!file) return;
 
-    showConfirm('Вы уверены? Данные из бэкапа будут объединены с текущими. Пароли существующих пользователей не изменятся.', { confirmText: 'Восстановить' }).then(ok => {
+    showConfirm(t('admin.backup.confirm'), { confirmText: t('js.restore') }).then(ok => {
         if (!ok) return;
         doRestore(file);
     });
@@ -115,21 +115,21 @@ function doRestore(file) {
                 <div style="background: rgba(var(--ctp-green-rgb), 0.1); border: 1px solid var(--ctp-green); border-radius: 10px; padding: 1rem;">
                     <h3 style="color: var(--ctp-green); margin-bottom: 0.5rem;">✓ ${escapeHtml(data.message)}</h3>
                     <div style="font-size: 0.85rem; color: var(--text-sub0); display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem;">
-                        <span>Пользователей добавлено:</span><strong>${s.users_restored}</strong>
-                        <span>Персонажей добавлено:</span><strong>${s.characters_restored}</strong>
-                        <span>Чатов добавлено:</span><strong>${s.chats_restored}</strong>
-                        <span>Сообщений добавлено:</span><strong>${s.messages_restored}</strong>
-                        <span>Банов добавлено:</span><strong>${s.bans_restored}</strong>
-                        <span>Картинок добавлено:</span><strong>${s.images_added}</strong>
-                        <span>Картинок обновлено:</span><strong>${s.images_updated}</strong>
-                        <span>Картинок пропущено:</span><strong>${s.images_skipped}</strong>
+                        <span>${escapeHtml(t('admin.backup.stat_users'))}:</span><strong>${s.users_restored}</strong>
+                        <span>${escapeHtml(t('admin.backup.stat_characters'))}:</span><strong>${s.characters_restored}</strong>
+                        <span>${escapeHtml(t('admin.backup.stat_chats'))}:</span><strong>${s.chats_restored}</strong>
+                        <span>${escapeHtml(t('admin.backup.stat_messages'))}:</span><strong>${s.messages_restored}</strong>
+                        <span>${escapeHtml(t('admin.backup.stat_bans'))}:</span><strong>${s.bans_restored}</strong>
+                        <span>${escapeHtml(t('admin.backup.stat_images_added'))}:</span><strong>${s.images_added}</strong>
+                        <span>${escapeHtml(t('admin.backup.stat_images_updated'))}:</span><strong>${s.images_updated}</strong>
+                        <span>${escapeHtml(t('admin.backup.stat_images_skipped'))}:</span><strong>${s.images_skipped}</strong>
                     </div>
                 </div>
             `;
         } else {
             result.innerHTML = `
                 <div style="background: rgba(var(--ctp-red-rgb), 0.1); border: 1px solid var(--ctp-red); border-radius: 10px; padding: 1rem;">
-                    <h3 style="color: var(--ctp-red); margin-bottom: 0.3rem;">✕ Ошибка</h3>
+                    <h3 style="color: var(--ctp-red); margin-bottom: 0.3rem;">✕ ${escapeHtml(t('common.error'))}</h3>
                     <p style="font-size: 0.88rem; color: var(--text-sub0);">${escapeHtml(data.message || data.error || '')}</p>
                 </div>
             `;
@@ -142,7 +142,7 @@ function doRestore(file) {
         result.style.display = 'block';
         result.innerHTML = `
             <div style="background: rgba(var(--ctp-red-rgb), 0.1); border: 1px solid var(--ctp-red); border-radius: 10px; padding: 1rem;">
-                <h3 style="color: var(--ctp-red);">✕ Ошибка сети</h3>
+                <h3 style="color: var(--ctp-red);">✕ ${escapeHtml(t('admin.backup.network_error'))}</h3>
                 <p style="font-size: 0.88rem;">${escapeHtml(err.message)}</p>
             </div>
         `;

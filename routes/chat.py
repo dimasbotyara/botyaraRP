@@ -5,6 +5,7 @@ from datetime import datetime
 from flask import Blueprint, Response, current_app, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
+from i18n import t
 from models import Character, Chat, Message, SiteSettings, User, db
 from services.access import ban_guard, can_access_character
 from services.llm_service import LLMError, build_messages, estimate_tokens, generate_chat_title, stream_chat_completion
@@ -37,27 +38,27 @@ def _load_chat(chat_id):
     """
     chat = Chat.query.filter_by(id=chat_id, user_id=current_user.id).first()
     if not chat:
-        raise ChatAccessError('Чат не найден', 404)
+        raise ChatAccessError(t('error.chat_not_found'), 404)
     character = db.session.get(Character, chat.character_id)
     if not character:
-        raise ChatAccessError('Персонаж не найден', 404)
+        raise ChatAccessError(t('error.character_not_found'), 404)
     if not can_access_character(character):
-        raise ChatAccessError('Нет доступа к персонажу')
+        raise ChatAccessError(t('error.no_access_to_character'))
     return chat
 
 
 def _load_message(message_id):
     message = db.session.get(Message, message_id)
     if not message:
-        raise ChatAccessError('Сообщение не найдено', 404)
+        raise ChatAccessError(t('error.message_not_found'), 404)
     chat = db.session.get(Chat, message.chat_id)
     if not chat:
-        raise ChatAccessError('Чат не найден', 404)
+        raise ChatAccessError(t('error.chat_not_found'), 404)
     if chat.user_id != current_user.id:
-        raise ChatAccessError('Нет прав')
+        raise ChatAccessError(t('error.forbidden'))
     character = db.session.get(Character, chat.character_id)
     if character and not can_access_character(character):
-        raise ChatAccessError('Нет доступа к персонажу')
+        raise ChatAccessError(t('error.no_access_to_character'))
     return message, chat
 
 
@@ -71,7 +72,7 @@ def _create_chat(character):
     )
     db.session.add(new_chat)
     db.session.flush()
-    new_chat.title = f'Чат №{new_chat.id}'
+    new_chat.title = t('chat.default_title', id=new_chat.id)
 
     if character.first_message:
         db.session.add(Message(
@@ -155,7 +156,7 @@ def create_chat(character_id):
     character = Character.query.get_or_404(character_id)
 
     if not can_access_character(character):
-        return jsonify({'error': 'Нет доступа к персонажу'}), 403
+        return jsonify({'error': t('error.no_access_to_character')}), 403
 
     new_chat = _create_chat(character)
     return jsonify({'success': True, 'chat_id': new_chat.id})
@@ -200,12 +201,12 @@ def send_message(chat_id):
     user_message = str(data.get('message', '')).strip()
 
     if not user_message:
-        return jsonify({'error': 'Пустое сообщение'}), 400
+        return jsonify({'error': t('error.empty_message')}), 400
     if len(user_message) > MAX_MESSAGE_LENGTH:
-        return jsonify({'error': 'Сообщение слишком длинное'}), 400
+        return jsonify({'error': t('error.message_too_long')}), 400
 
     if not current_user.check_token_limit():
-        return jsonify({'error': 'Превышен лимит токенов в час. Подождите.'}), 429
+        return jsonify({'error': t('error.token_limit')}), 429
 
     msg = Message(
         chat_id=chat.id,
@@ -242,17 +243,17 @@ def generate_stream(chat_id):
     user = db.session.get(User, current_user.id)
 
     if user.is_banned() or not user.check_token_limit():
-        error = 'Ваш аккаунт заблокирован' if user.is_banned() else 'Превышен лимит токенов в час. Подождите.'
+        error = t('error.account_banned') if user.is_banned() else t('error.token_limit')
         return _sse_error(error)
 
     if not settings.rp_model:
-        return _sse_error('Модель не выбрана. Обратитесь к администратору.')
+        return _sse_error(t('error.model_not_selected'))
 
     # Строим сообщения для LLM
     try:
         llm_messages, total_tokens = build_messages(chat, user, character, settings)
     except Exception as e:
-        return _sse_error(f'Ошибка построения промпта: {e}')
+        return _sse_error(t('error.prompt_build', error=e))
 
     # Сохраняем нужные данные в переменные (чтобы не обращаться к БД в стриме).
     # Объект приложения сохраняем ДО создания генератора (аудит п. 2):
@@ -364,7 +365,7 @@ def generate_stream(chat_id):
                 return
 
             if cancel_flag.is_set():
-                marker = '\n\n**⚠️ Генерация отменена.**'
+                marker = '\n\n' + t('chat.cancelled_markdown')
                 full_response += marker
                 yield f"data: {json.dumps({'chunk': marker}, ensure_ascii=False)}\n\n"
 
@@ -376,7 +377,8 @@ def generate_stream(chat_id):
                 yield f"data: {json.dumps(done_event, ensure_ascii=False)}\n\n"
 
                 # Генерируем название чата если нужно
-                if not cancel_flag.is_set() and (not chat_title or chat_title.startswith('Чат №')):
+                if not cancel_flag.is_set() and (
+                        not chat_title or chat_title.startswith(('Чат №', 'Chat #'))):
                     user_msg = Message.query.filter_by(
                         chat_id=chat_id_val, role='user'
                     ).order_by(Message.created_at.asc(), Message.id.asc()).first()
@@ -397,7 +399,7 @@ def generate_stream(chat_id):
                                     db.session.commit()
                                 yield f"data: {json.dumps({'new_title': title}, ensure_ascii=False)}\n\n"
                         except Exception as e:
-                            app.logger.warning(f"Ошибка генерации названия: {e}")
+                            app.logger.warning('%s: %s', t('error.chat_title_failed'), e)
 
         except LLMError as e:
             # Структурированная ошибка (аудит п. 25): частичный настоящий
@@ -411,7 +413,7 @@ def generate_stream(chat_id):
             persist(True)
             raise
         except Exception as e:
-            app.logger.exception('Ошибка генерации')
+            app.logger.exception(t('error.generation_failed'))
             persist(True)
             yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
         finally:
@@ -433,7 +435,7 @@ def cancel_generation(chat_id):
     task_prefix = f"{current_user.id}_{chat_id}_"
     if generation_queue.cancel_by_prefix(task_prefix):
         return jsonify({'success': True})
-    return jsonify({'error': 'Генерация не найдена'}), 404
+    return jsonify({'error': t('error.generation_not_found')}), 404
 
 
 @chat_bp.route('/message/<int:message_id>/rate', methods=['POST'])
@@ -445,7 +447,7 @@ def rate_message(message_id):
     message, chat = _load_message(message_id)
 
     if message.role != 'assistant':
-        return jsonify({'error': 'Можно оценивать только сообщения бота'}), 400
+        return jsonify({'error': t('error.rate_only_bot')}), 400
 
     data = request.get_json(silent=True) or {}
     action = data.get('action')
@@ -457,7 +459,7 @@ def rate_message(message_id):
     elif action == 'reset':
         message.rating = 0
     else:
-        return jsonify({'error': 'Неверное действие'}), 400
+        return jsonify({'error': t('error.invalid_action')}), 400
 
     db.session.commit()
     return jsonify({'success': True, 'rating': message.rating})
@@ -475,9 +477,9 @@ def edit_message(message_id):
     new_content = str(data.get('content', '')).strip()
 
     if not new_content:
-        return jsonify({'error': 'Пустое сообщение'}), 400
+        return jsonify({'error': t('error.empty_message')}), 400
     if len(new_content) > MAX_MESSAGE_LENGTH:
-        return jsonify({'error': 'Сообщение слишком длинное'}), 400
+        return jsonify({'error': t('error.message_too_long')}), 400
 
     chat.updated_at = datetime.utcnow()
     message.content = new_content
@@ -515,12 +517,12 @@ def regenerate_last(chat_id):
     chat = _load_chat(chat_id)
 
     if not current_user.check_token_limit():
-        return jsonify({'error': 'Превышен лимит токенов в час. Подождите.'}), 429
+        return jsonify({'error': t('error.token_limit')}), 429
 
     messages = Message.query.filter_by(chat_id=chat_id).order_by(
         Message.created_at.asc(), Message.id.asc()).all()
     if not messages or not any(msg.role == 'user' for msg in messages):
-        return jsonify({'error': 'Сначала отправьте сообщение персонажу'}), 400
+        return jsonify({'error': t('error.send_message_first')}), 400
 
     last = messages[-1]
     deleted_id = None
@@ -530,7 +532,7 @@ def regenerate_last(chat_id):
         chat.updated_at = datetime.utcnow()
         db.session.commit()
     elif last.role != 'user':
-        return jsonify({'error': 'Невозможно регенерировать это сообщение'}), 400
+        return jsonify({'error': t('error.cannot_regenerate')}), 400
 
     return jsonify({'success': True, 'deleted_message_id': deleted_id})
 
@@ -576,7 +578,7 @@ def search_chats(character_id):
     for chat in chats:
         result.append({
             'id': chat.id,
-            'title': chat.title or f'Чат #{chat.id}',
+            'title': chat.title or t('chat.default_title', id=chat.id),
             'message_count': chat.message_count,
             'updated_at': chat.updated_at.isoformat() if chat.updated_at else ''
         })

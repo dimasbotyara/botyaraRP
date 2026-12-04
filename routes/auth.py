@@ -5,11 +5,24 @@ from flask import Blueprint, current_app, flash, redirect, render_template, requ
 from flask_login import current_user, login_required, login_user, logout_user
 
 from forms import LoginForm, RegisterForm
+from i18n import normalize_language, set_locale_override, t
 from models import Ban, SiteSettings, User, db
 from services.log_service import log_activity
 from services.rate_limit import login_limiter
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
+
+
+# Страницы входа: ссылки ?lang=ru / ?lang=en переключают язык ДО входа.
+# Cookie выставляет app.persist_language_cookie — единственное место, где
+# это делается (иначе Set-Cookie сессии затирает значение).
+@auth_bp.before_request
+def _pick_language_before_login():
+    code = normalize_language(request.args.get('lang'))
+    if code:
+        set_locale_override(code)
+
+
 
 
 def check_ip_ban(ip):
@@ -51,7 +64,7 @@ def register():
         # Проверяем существует ли уже
         existing = User.query.filter_by(username=username).first()
         if existing:
-            flash('Этот логин уже занят', 'error')
+            flash(t('flash.username_taken'), 'error')
             return render_template('auth/register.html', form=form)
 
         # Создаём пользователя. Права администратора НЕ выдаются при
@@ -102,7 +115,7 @@ def login():
         rate_key = f'{ip}|{username}'
         if login_limiter.is_limited(rate_key, limit, window):
             retry = login_limiter.retry_after(rate_key, window)
-            flash(f'Слишком много попыток входа. Повторите через {retry} сек.', 'error')
+            flash(t('flash.too_many_attempts', retry=retry), 'error')
             log_activity(f'Лимит попыток входа: {username}', level='warn', category='auth')
             response = render_template('auth/login.html', form=form)
             return response, 429, {'Retry-After': str(retry)}
@@ -128,7 +141,7 @@ def login():
             return redirect(safe_next_url(request.args.get('next')))
         else:
             login_limiter.hit(rate_key, window)
-            flash('Неверный логин или пароль', 'error')
+            flash(t('flash.invalid_credentials'), 'error')
             log_activity(
                 f'Неудачная попытка входа: {username}',
                 level='warn',

@@ -1,38 +1,38 @@
 {% extends "base.html" %}
-{% block title %}Логи — {{ site_name }}{% endblock %}
+{% block title %}{{ t('admin.logs.page_title', site=site_name) }}{% endblock %}
 
 {% block content %}
 <div class="page-container">
     <div class="page-header">
-        <a href="{{ url_for('admin.index') }}" class="btn btn-secondary">← Назад</a>
-        <h1>📋 Логи активности</h1>
+        <a href="{{ url_for('admin.index') }}" class="btn btn-secondary">{{ t('common.back') }}</a>
+        <h1>{{ t('admin.logs.heading') }}</h1>
     </div>
 
     <!-- Фильтры и поиск -->
     <div class="logs-toolbar">
-        <select class="form-input form-input-sm" style="width: auto;" onchange="filterLogs('category', this.value)" aria-label="Категория">
-            <option value="" {{ 'selected' if not current_category }}>Все категории</option>
+        <select class="form-input form-input-sm" style="width: auto;" onchange="filterLogs('category', this.value)" aria-label="{{ t('admin.logs.all_categories') }}">
+            <option value="" {{ 'selected' if not current_category }}>{{ t('admin.logs.all_categories') }}</option>
             {% for cat in categories %}
             <option value="{{ cat }}" {{ 'selected' if current_category == cat }}>{{ cat }}</option>
             {% endfor %}
         </select>
 
-        <select class="form-input form-input-sm" style="width: auto;" onchange="filterLogs('level', this.value)" aria-label="Уровень">
-            <option value="" {{ 'selected' if not current_level }}>Все уровни</option>
+        <select class="form-input form-input-sm" style="width: auto;" onchange="filterLogs('level', this.value)" aria-label="{{ t('admin.logs.all_levels') }}">
+            <option value="" {{ 'selected' if not current_level }}>{{ t('admin.logs.all_levels') }}</option>
             {% for lvl in levels %}
             <option value="{{ lvl }}" {{ 'selected' if current_level == lvl }}>{{ lvl }}</option>
             {% endfor %}
         </select>
 
         <input type="text" class="form-input form-input-sm" id="logs-search" style="width: 220px;"
-               placeholder="Поиск по тексту..." value="{{ current_search }}"
-               onkeydown="if(event.key==='Enter')filterLogs('q', this.value)" aria-label="Поиск по логам">
-        <button class="btn btn-sm btn-secondary" onclick="filterLogs('q', document.getElementById('logs-search').value)">Найти</button>
+               placeholder="{{ t('admin.logs.search_placeholder') }}" value="{{ current_search }}"
+               onkeydown="if(event.key==='Enter')filterLogs('q', this.value)" aria-label="{{ t('admin.logs.search_placeholder') }}">
+        <button class="btn btn-sm btn-secondary" onclick="filterLogs('q', document.getElementById('logs-search').value)">{{ t('admin.logs.search') }}</button>
 
-        <button class="btn btn-sm btn-danger" onclick="clearLogs()">Очистить логи</button>
+        <button class="btn btn-sm btn-danger" onclick="clearLogs()">{{ t('admin.logs.clear') }}</button>
 
         <span class="text-muted" style="font-size: 0.82rem; margin-left: auto;">
-            Всего: {{ pagination.total }} записей
+            {{ tn('admin.logs.total', pagination.total) }}
         </span>
     </div>
 
@@ -41,7 +41,7 @@
         {% if logs %}
             {% for log in logs %}
             <div class="log-entry">
-                <span class="log-time">{{ log.created_at.strftime('%d.%m %H:%M:%S') }}</span>
+                <span class="log-time">{{ format_short_datetime(log.created_at) }}</span>
                 <span class="log-level log-level-{{ log.level }}">{{ log.level }}</span>
                 <span class="log-message">
                     {% if log.user %}
@@ -56,7 +56,7 @@
             {% endfor %}
         {% else %}
             <div style="text-align: center; padding: 2rem; color: var(--text-dim);">
-                Логов не найдено
+                {{ t('admin.logs.empty') }}
             </div>
         {% endif %}
     </div>
@@ -65,11 +65,11 @@
     {% if pagination.pages > 1 %}
     <div class="logs-pagination">
         {% if pagination.has_prev %}
-        <a class="btn btn-sm btn-secondary" href="{{ url_for('admin.logs', page=pagination.prev_num, category=current_category, level=current_level, q=current_search) }}">← Назад</a>
+        <a class="btn btn-sm btn-secondary" href="{{ url_for('admin.logs', page=pagination.prev_num, category=current_category, level=current_level, q=current_search) }}">{{ t('admin.logs.prev') }}</a>
         {% endif %}
-        <span class="text-muted">Страница {{ pagination.page }} из {{ pagination.pages }}</span>
+        <span class="text-muted">{{ t('admin.logs.page_of', page=pagination.page, pages=pagination.pages) }}</span>
         {% if pagination.has_next %}
-        <a class="btn btn-sm btn-secondary" href="{{ url_for('admin.logs', page=pagination.next_num, category=current_category, level=current_level, q=current_search) }}">Вперёд →</a>
+        <a class="btn btn-sm btn-secondary" href="{{ url_for('admin.logs', page=pagination.next_num, category=current_category, level=current_level, q=current_search) }}">{{ t('admin.logs.next') }}</a>
         {% endif %}
     </div>
     {% endif %}
@@ -91,7 +91,7 @@ function filterLogs(param, value) {
 }
 
 function clearLogs() {
-    showConfirm('Очистить все логи?', { danger: true, confirmText: 'Очистить' }).then(ok => {
+    showConfirm(t('js.clear_logs_confirm'), { danger: true, confirmText: t('js.clear') }).then(ok => {
         if (!ok) return;
         fetch('/admin/logs/clear', { method: 'POST' })
             .then(r => r.json())

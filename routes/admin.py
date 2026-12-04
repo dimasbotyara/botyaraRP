@@ -8,6 +8,7 @@ from flask import Blueprint, current_app, flash, jsonify, redirect, render_templ
 from flask_login import current_user, login_required
 
 from forms import AdminSettingsForm
+from i18n import t
 from models import Ban, Character, Chat, Message, SiteSettings, User, character_stats_map, db
 from services.backup_service import create_backup, restore_backup
 from services.llm_service import get_available_models
@@ -70,9 +71,9 @@ def settings():
     models = get_available_models()
 
     def build_choices(saved_value):
-        choices = [('', '-- Не выбрана --')] + [(m, m) for m in models]
+        choices = [('', t('admin.settings.not_selected'))] + [(m, m) for m in models]
         if saved_value and saved_value not in models:
-            choices.append((saved_value, f'{saved_value} (сохранена, сейчас недоступна)'))
+            choices.append((saved_value, t('admin.settings.unavailable', model=saved_value)))
         return choices
 
     form = AdminSettingsForm(obj=site_settings)
@@ -93,7 +94,7 @@ def settings():
 
         db.session.commit()
         SiteSettings.invalidate_cache()
-        flash('Настройки сохранены', 'success')
+        flash(t('flash.settings_saved'), 'success')
         return redirect(url_for('admin.settings'))
 
     return render_template('admin/settings.html', form=form, settings=site_settings)
@@ -128,7 +129,7 @@ def set_user_token_limit(user_id):
         if new_limit < 0:
             new_limit = 0
     except (ValueError, TypeError):
-        return jsonify({'error': 'Неверное значение'}), 400
+        return jsonify({'error': t('error.invalid_value')}), 400
 
     user.token_limit_per_hour = new_limit
     db.session.commit()
@@ -155,8 +156,8 @@ def ban_user():
 
     if not username and not ip_address:
         if request.is_json:
-            return jsonify({'error': 'Укажите имя пользователя или IP'}), 400
-        flash('Укажите имя пользователя или IP', 'error')
+            return jsonify({'error': t('flash.ban_need_target')}), 400
+        flash(t('flash.ban_need_target'), 'error')
         return redirect(url_for('admin.index'))
 
     # Парсим длительность
@@ -192,15 +193,15 @@ def ban_user():
                 banned_ip = user.last_ip
         else:
             if request.is_json:
-                return jsonify({'error': 'Пользователь не найден'}), 404
-            flash('Пользователь не найден', 'error')
+                return jsonify({'error': t('flash.user_not_found')}), 404
+            flash(t('flash.user_not_found'), 'error')
             return redirect(url_for('admin.index'))
 
     # Не даём банить самого себя
     if user_id == current_user.id:
         if request.is_json:
-            return jsonify({'error': 'Нельзя забанить самого себя'}), 400
-        flash('Нельзя забанить самого себя', 'error')
+            return jsonify({'error': t('flash.cannot_ban_self')}), 400
+        flash(t('flash.cannot_ban_self'), 'error')
         return redirect(url_for('admin.index'))
 
     ban = Ban(
@@ -218,7 +219,7 @@ def ban_user():
     if request.is_json:
         return jsonify({'success': True})
 
-    flash('Пользователь забанен', 'success')
+    flash(t('flash.user_banned'), 'success')
     return redirect(url_for('admin.index'))
 
 
@@ -234,7 +235,7 @@ def unban(ban_id):
     if request.is_json:
         return jsonify({'success': True})
 
-    flash('Бан снят', 'success')
+    flash(t('flash.ban_lifted'), 'success')
     return redirect(url_for('admin.index'))
 
 
@@ -260,7 +261,7 @@ def admin_delete_character(character_id):
     if request.is_json:
         return jsonify({'success': True})
 
-    flash('Персонаж удалён', 'success')
+    flash(t('flash.character_deleted'), 'success')
     return redirect(url_for('admin.index'))
 
 @admin_bp.route('/logs')
@@ -343,7 +344,7 @@ def create_backup_route():
     except Exception as e:
         if request.is_json:
             return jsonify({'error': str(e)}), 500
-        flash(f'Ошибка создания бэкапа: {str(e)}', 'error')
+        flash(t('flash.backup_create_error', error=e), 'error')
         return redirect(url_for('admin.backup'))
 
 
@@ -352,11 +353,11 @@ def create_backup_route():
 def restore_backup_route():
     """Восстановить из бэкапа."""
     if 'backup_file' not in request.files:
-        return jsonify({'error': 'Файл не выбран'}), 400
+        return jsonify({'error': t('error.no_file')}), 400
 
     file = request.files['backup_file']
     if not file.filename or not file.filename.endswith('.zip'):
-        return jsonify({'error': 'Нужен ZIP-файл'}), 400
+        return jsonify({'error': t('error.zip_required')}), 400
 
     # Сохраняем во временный файл
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')

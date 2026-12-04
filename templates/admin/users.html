@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Пользователи — {{ site_name }}{% endblock %}
+{% block title %}{{ t('admin.users.page_title', site=site_name) }}{% endblock %}
 
 {% block content %}
 <div class="page-container admin-page">
     <div class="page-header">
-        <a href="{{ url_for('admin.index') }}" class="btn btn-secondary">← Назад</a>
-        <h1>👥 Пользователи</h1>
+        <a href="{{ url_for('admin.index') }}" class="btn btn-secondary">{{ t('common.back') }}</a>
+        <h1>{{ t('admin.users.heading') }}</h1>
     </div>
 
     <div class="admin-section admin-section-wide">
@@ -13,13 +13,13 @@
             <table class="admin-table">
                 <thead>
                     <tr>
-                        <th>Логин</th>
-                        <th>Отображаемое имя</th>
-                        <th>IP</th>
-                        <th>Лимит токенов/час</th>
-                        <th>Использовано</th>
-                        <th>Дата регистрации</th>
-                        <th>Действия</th>
+                        <th>{{ t('admin.users.th_login') }}</th>
+                        <th>{{ t('admin.users.th_display') }}</th>
+                        <th>{{ t('admin.users.th_ip') }}</th>
+                        <th>{{ t('admin.users.th_limit') }}</th>
+                        <th>{{ t('admin.users.th_used') }}</th>
+                        <th>{{ t('admin.users.th_registered') }}</th>
+                        <th>{{ t('admin.users.th_actions') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -39,29 +39,29 @@
                                        id="token-limit-{{ user.id }}"
                                        value="{{ user.token_limit_per_hour }}"
                                        min="0" max="10000000" style="width: 100px;"
-                                       aria-label="Лимит токенов для {{ user.username }}">
+                                       aria-label="{{ t('admin.users.limit_aria', user=user.username) }}">
                                 <button class="btn btn-sm btn-secondary"
                                         onclick="setTokenLimit({{ user.id }})"
-                                        aria-label="Сохранить лимит">
+                                        aria-label="{{ t('admin.users.save_limit_aria') }}">
                                     <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg>
                                 </button>
                             </div>
                         </td>
                         <td>{{ user.tokens_used_this_hour }}</td>
-                        <td>{{ user.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                        <td>{{ format_datetime(user.created_at) }}</td>
                         <td>
                             {% if not user.is_admin %}
                             <a href="{{ url_for('admin.index') }}#ban-form" class="btn btn-sm btn-danger"
                                data-username="{{ user.username }}"
                                onclick="sessionStorage.setItem('prefillBanUsername', this.dataset.username)">
-                                Бан
+                                {{ t('admin.users.ban') }}
                             </a>
                             {% endif %}
                         </td>
                     </tr>
                     {% endfor %}
                     {% if not users %}
-                    <tr><td colspan="7" class="empty-row">Пользователей пока нет</td></tr>
+                    <tr><td colspan="7" class="empty-row">{{ t('admin.users.no_users') }}</td></tr>
                     {% endif %}
                 </tbody>
             </table>
@@ -85,7 +85,7 @@ function setTokenLimit(userId) {
     .then(data => {
         if (data.success) {
             input.style.borderColor = 'var(--ctp-green)';
-            showToast('Лимит обновлён', 'success');
+            showToast(t('js.token_limit_saved'), 'success');
             setTimeout(() => input.style.borderColor = '', 1500);
         } else if (data.error) {
             showToast(data.error, 'error');

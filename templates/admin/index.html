@@ -1,96 +1,96 @@
 {% extends "base.html" %}
-{% block title %}Админ-панель — {{ site_name }}{% endblock %}
+{% block title %}{{ t('admin.page_title', site=site_name) }}{% endblock %}
 
 {% block content %}
 <div class="page-container admin-page">
-    <h1>👑 Админ-панель</h1>
+    <h1>{{ t('admin.heading') }}</h1>
 
     <!-- Статистика -->
     <div class="admin-stats">
         <div class="stat-card">
             <span class="stat-value">{{ stats.total_users }}</span>
-            <span class="stat-label">Пользователей</span>
+            <span class="stat-label">{{ t('admin.stat_users') }}</span>
         </div>
         <div class="stat-card">
             <span class="stat-value">{{ stats.total_characters }}</span>
-            <span class="stat-label">Персонажей</span>
+            <span class="stat-label">{{ t('admin.stat_characters') }}</span>
         </div>
         <div class="stat-card">
             <span class="stat-value">{{ stats.total_chats }}</span>
-            <span class="stat-label">Чатов</span>
+            <span class="stat-label">{{ t('admin.stat_chats') }}</span>
         </div>
         <div class="stat-card">
             <span class="stat-value">{{ stats.total_messages }}</span>
-            <span class="stat-label">Сообщений</span>
+            <span class="stat-label">{{ t('admin.stat_messages') }}</span>
         </div>
         <div class="stat-card">
             <span class="stat-value">{{ stats.active_bans }}</span>
-            <span class="stat-label">Активных банов</span>
+            <span class="stat-label">{{ t('admin.stat_active_bans') }}</span>
         </div>
     </div>
 
     <div class="admin-grid">
         <!-- Управление -->
         <div class="admin-section">
-            <h2>⚙️ Управление</h2>
+            <h2>{{ t('admin.management') }}</h2>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                <a href="{{ url_for('admin.settings') }}" class="btn btn-primary">Настройки сайта</a>
-                <a href="{{ url_for('admin.users') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#home"></use></svg> Пользователи</a>
-                <a href="{{ url_for('admin.logs') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#chat"></use></svg> Логи</a>
-                <a href="{{ url_for('admin.backup') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg> Бэкап</a>
+                <a href="{{ url_for('admin.settings') }}" class="btn btn-primary">{{ t('admin.site_settings') }}</a>
+                <a href="{{ url_for('admin.users') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#home"></use></svg> {{ t('admin.users_link') }}</a>
+                <a href="{{ url_for('admin.logs') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#chat"></use></svg> {{ t('admin.logs_link') }}</a>
+                <a href="{{ url_for('admin.backup') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg> {{ t('admin.backup_link') }}</a>
             </div>
         </div>
 
         <!-- Бан -->
         <div class="admin-section">
-            <h2>🚫 Забанить пользователя</h2>
+            <h2>{{ t('admin.ban_title') }}</h2>
             <form id="ban-form" class="admin-form">
                 <div class="form-group">
-                    <label>Имя пользователя</label>
+                    <label>{{ t('admin.ban_username') }}</label>
                     <input type="text" class="form-input" id="ban-username" placeholder="username">
                 </div>
                 <div class="form-group">
-                    <label>Или IP адрес</label>
+                    <label>{{ t('admin.ban_ip') }}</label>
                     <input type="text" class="form-input" id="ban-ip" placeholder="192.168.1.1">
-                    <p class="form-hint">Внимание: бан по IP затронет всех пользователей с этим адресом (общий NAT/прокси).</p>
+                    <p class="form-hint">{{ t('admin.ban_ip_hint') }}</p>
                 </div>
                 <div class="form-group">
-                    <label>Причина</label>
-                    <input type="text" class="form-input" id="ban-reason" placeholder="Причина бана">
+                    <label>{{ t('admin.ban_reason') }}</label>
+                    <input type="text" class="form-input" id="ban-reason" placeholder="{{ t('admin.ban_reason_placeholder') }}">
                 </div>
                 <div class="form-group">
-                    <label>Длительность</label>
+                    <label>{{ t('admin.ban_duration') }}</label>
                     <select class="form-input" id="ban-duration">
-                        <option value="10s">10 секунд 😂</option>
-                        <option value="1m">1 минута</option>
-                        <option value="5m">5 минут</option>
-                        <option value="30m">30 минут</option>
-                        <option value="1h" selected>1 час</option>
-                        <option value="6h">6 часов</option>
-                        <option value="12h">12 часов</option>
-                        <option value="1d">1 день</option>
-                        <option value="3d">3 дня</option>
-                        <option value="7d">7 дней</option>
-                        <option value="30d">30 дней</option>
-                        <option value="permanent">Навсегда ☠️</option>
+                        <option value="10s">{{ t('admin.duration_10s') }}</option>
+                        <option value="1m">{{ t('admin.duration_1m') }}</option>
+                        <option value="5m">{{ t('admin.duration_5m') }}</option>
+                        <option value="30m">{{ t('admin.duration_30m') }}</option>
+                        <option value="1h" selected>{{ t('admin.duration_1h') }}</option>
+                        <option value="6h">{{ t('admin.duration_6h') }}</option>
+                        <option value="12h">{{ t('admin.duration_12h') }}</option>
+                        <option value="1d">{{ t('admin.duration_1d') }}</option>
+                        <option value="3d">{{ t('admin.duration_3d') }}</option>
+                        <option value="7d">{{ t('admin.duration_7d') }}</option>
+                        <option value="30d">{{ t('admin.duration_30d') }}</option>
+                        <option value="permanent">{{ t('admin.duration_permanent') }}</option>
                     </select>
                 </div>
-                <button type="button" class="btn btn-danger" onclick="banUser()">Забанить</button>
+                <button type="button" class="btn btn-danger" onclick="banUser()">{{ t('admin.ban_submit') }}</button>
             </form>
         </div>
 
         <!-- Активные баны -->
         <div class="admin-section">
-            <h2>🔒 Активные баны</h2>
+            <h2>{{ t('admin.bans_title') }}</h2>
             {% if active_bans %}
             <div class="admin-table-wrapper">
                 <table class="admin-table">
                     <thead>
                         <tr>
-                            <th>Пользователь</th>
-                            <th>IP</th>
-                            <th>Причина</th>
-                            <th>Осталось</th>
+                            <th>{{ t('admin.th_user') }}</th>
+                            <th>{{ t('admin.th_ip') }}</th>
+                            <th>{{ t('admin.th_reason') }}</th>
+                            <th>{{ t('admin.th_remaining') }}</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -102,7 +102,7 @@
                             <td>{{ ban.reason or '—' }}</td>
                             <td>{{ ban.time_remaining() }}</td>
                             <td>
-                                <button class="btn btn-sm btn-secondary" onclick="unbanUser({{ ban.id }})">Разбанить</button>
+                                <button class="btn btn-sm btn-secondary" onclick="unbanUser({{ ban.id }})">{{ t('admin.unban') }}</button>
                             </td>
                         </tr>
                         {% endfor %}
@@ -110,24 +110,24 @@
                 </table>
             </div>
             {% else %}
-            <p class="text-muted">Нет активных банов 🎉</p>
+            <p class="text-muted">{{ t('admin.no_bans') }}</p>
             {% endif %}
         </div>
 
         <!-- Пользователи -->
         <div class="admin-section admin-section-wide">
-            <h2>👥 Пользователи</h2>
+            <h2>{{ t('admin.users_link') }}</h2>
             <div class="admin-table-wrapper">
                 <table class="admin-table">
                     <thead>
                         <tr>
-                            <th>Логин</th>
-                            <th>Отображаемое имя</th>
-                            <th>IP</th>
-                            <th>Лимит токенов/час</th>
-                            <th>Использовано</th>
-                            <th>Дата регистрации</th>
-                            <th>Действия</th>
+                            <th>{{ t('admin.users.th_login') }}</th>
+                            <th>{{ t('admin.users.th_display') }}</th>
+                            <th>{{ t('admin.users.th_ip') }}</th>
+                            <th>{{ t('admin.users.th_limit') }}</th>
+                            <th>{{ t('admin.users.th_used') }}</th>
+                            <th>{{ t('admin.users.th_registered') }}</th>
+                            <th>{{ t('admin.users.th_actions') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -154,12 +154,12 @@
                                 </div>
                             </td>
                             <td>{{ user.tokens_used_this_hour }}</td>
-                            <td>{{ user.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                            <td>{{ format_datetime(user.created_at) }}</td>
                             <td>
                                 {% if not user.is_admin %}
                                 <button class="btn btn-sm btn-danger"
                                         data-username="{{ user.username }}" onclick="document.getElementById('ban-username').value=this.dataset.username;">
-                                    Бан
+                                    {{ t('admin.users.ban') }}
                                 </button>
                                 {% endif %}
                             </td>
@@ -172,17 +172,17 @@
 
         <!-- Персонажи -->
         <div class="admin-section admin-section-wide">
-            <h2>🎭 Персонажи</h2>
+            <h2>{{ t('admin.characters_title') }}</h2>
             <div class="admin-table-wrapper">
                 <table class="admin-table">
                     <thead>
                         <tr>
-                            <th>Имя</th>
-                            <th>Создатель</th>
-                            <th>Приватный</th>
-                            <th>Чатов</th>
-                            <th>Рейтинг</th>
-                            <th>Действия</th>
+                            <th>{{ t('admin.th_name') }}</th>
+                            <th>{{ t('admin.th_creator') }}</th>
+                            <th>{{ t('admin.th_private') }}</th>
+                            <th>{{ t('admin.th_chats') }}</th>
+                            <th>{{ t('admin.th_rating') }}</th>
+                            <th>{{ t('admin.th_actions') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -200,7 +200,7 @@
                             <td>
                                 <button class="btn btn-sm btn-danger"
                                         data-name="{{ char.name }}" onclick="adminDeleteCharacter({{ char.id }}, this.dataset.name)">
-                                    <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg> Удалить
+                                    <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg> {{ t('admin.delete_character') }}
                                 </button>
                             </td>
                         </tr>
@@ -232,7 +232,7 @@ function banUser() {
     const duration = document.getElementById('ban-duration').value;
 
     if (!username && !ip) {
-        showToast('Укажите имя пользователя или IP', 'error');
+        showToast(t('js.admin_need_target'), 'error');
         return;
     }
 
@@ -244,22 +244,22 @@ function banUser() {
     .then(r => r.json())
     .then(data => {
         if (data.success) {
-            showToast('Пользователь забанен', 'success');
+            showToast(t('js.admin_banned'), 'success');
             setTimeout(() => location.reload(), 1000);
         } else {
-            showToast('Ошибка: ' + (data.error || 'Неизвестная ошибка'), 'error');
+            showToast(t('js.admin_error', { error: data.error || '' }), 'error');
         }
     });
 }
 
 function unbanUser(banId) {
-    showConfirm('Снять бан?').then(ok => {
+    showConfirm(t('js.unban_confirm')).then(ok => {
         if (!ok) return;
         fetch(`/admin/unban/${banId}`, { method: 'POST' })
             .then(r => r.json())
             .then(data => {
                 if (data.success) {
-                    showToast('Бан снят', 'success');
+                    showToast(t('js.ban_lifted'), 'success');
                     setTimeout(() => location.reload(), 1000);
                 }
             });
@@ -279,14 +279,14 @@ function setTokenLimit(userId) {
     .then(data => {
         if (data.success) {
             input.style.borderColor = 'var(--ctp-green)';
-            showToast('Лимит обновлён', 'success');
+            showToast(t('js.limit_updated'), 'success');
             setTimeout(() => input.style.borderColor = '', 1500);
         }
     });
 }
 
 function adminDeleteCharacter(id, name) {
-    showConfirm(`Удалить персонажа "${name}"? Все чаты будут удалены!`, { danger: true, confirmText: 'Удалить' }).then(ok => {
+    showConfirm(t('js.delete_character_confirm', { name: name }), { danger: true, confirmText: t('js.delete') }).then(ok => {
         if (!ok) return;
         fetch(`/admin/delete_character/${id}`, { method: 'POST' })
             .then(r => r.json())
@@ -294,7 +294,7 @@ function adminDeleteCharacter(id, name) {
                 if (data.success) {
                     const row = document.getElementById(`char-row-${id}`);
                     if (row) row.remove();
-                    showToast(`Персонаж "${name}" удалён`, 'success');
+                    showToast(t('js.character_deleted', { name: name }), 'success');
                 }
             });
     });

@@ -1,26 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Настройки сайта — {{ site_name }}{% endblock %}
+{% block title %}{{ t('admin.settings.page_title', site=site_name) }}{% endblock %}
 
 {% block content %}
 <div class="page-container">
     <div class="page-header">
-        <a href="{{ url_for('admin.index') }}" class="btn btn-secondary">← Назад</a>
-        <h1>⚙️ Настройки сайта</h1>
+        <a href="{{ url_for('admin.index') }}" class="btn btn-secondary">{{ t('common.back') }}</a>
+        <h1>{{ t('admin.settings.heading') }}</h1>
     </div>
 
     <form method="POST" class="admin-settings-form">
         {{ form.hidden_tag() }}
 
         <div class="settings-section">
-            <h2>🌐 Общие</h2>
+            <h2>{{ t('admin.settings.general') }}</h2>
             <div class="form-group">
-                <label for="site_name">Название сайта</label>
+                <label for="site_name">{{ t('admin.settings.site_name') }}</label>
                 {{ form.site_name(class="form-input", id="site_name") }}
             </div>
         </div>
 
         <div class="settings-section">
-            <h2>🤖 LM Studio</h2>
+            <h2>{{ t('admin.settings.models') }}</h2>
             <div class="form-row">
                 <div class="form-group">
                     <label for="lm_studio_host">Host</label>
@@ -33,15 +33,15 @@
             </div>
 
             <div class="form-group">
-                <label for="rp_model">Модель для РП</label>
+                <label for="rp_model">{{ t('admin.settings.rp_model') }}</label>
                 <div class="model-select-wrapper">
                     {{ form.rp_model(class="form-input", id="rp_model") }}
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="refreshModels()">🔄 Обновить</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="refreshModels()">{{ t('admin.settings.refresh') }}</button>
                 </div>
             </div>
 
             <div class="form-group">
-                <label for="vision_model">Vision модель</label>
+                <label for="vision_model">{{ t('admin.settings.vision_model') }}</label>
                 <div class="model-select-wrapper">
                     {{ form.vision_model(class="form-input", id="vision_model") }}
                 </div>
@@ -51,36 +51,36 @@
                 <label class="toggle-label">
                     {{ form.vision_enabled(class="toggle-input", id="vision_enabled") }}
                     <span class="toggle-switch"></span>
-                    <span>Включить Vision (генерация внешности по аватарке)</span>
+                    <span>{{ t('admin.settings.vision_toggle') }}</span>
                 </label>
             </div>
         </div>
 
         <div class="settings-section">
-            <h2>📝 Системный промпт</h2>
+            <h2>{{ t('admin.settings.prompt_section') }}</h2>
             <div class="form-group">
-                <label for="global_system_prompt">Глобальный системный промпт</label>
+                <label for="global_system_prompt">{{ t('admin.settings.prompt_label') }}</label>
                 {{ form.global_system_prompt(class="form-input form-textarea", id="global_system_prompt", rows="6") }}
-                <p class="form-hint">Этот промпт будет применяться ко всем персонажам</p>
+                <p class="form-hint">{{ t('admin.settings.prompt_hint') }}</p>
             </div>
         </div>
 
         <div class="settings-section">
-            <h2>🔢 Лимиты и контекст</h2>
+            <h2>{{ t('admin.settings.limits') }}</h2>
             <div class="form-group">
-                <label for="default_token_limit">Лимит токенов/час по умолчанию для новых пользователей</label>
+                <label for="default_token_limit">{{ t('admin.settings.default_limit') }}</label>
                 {{ form.default_token_limit(class="form-input", id="default_token_limit") }}
             </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label for="context_size">Размер контекста модели (токенов)</label>
+                    <label for="context_size">{{ t('admin.settings.context_size') }}</label>
                     {{ form.context_size(class="form-input", id="context_size") }}
-                    <p class="form-hint">Контекстное окно загруженной в LM Studio модели</p>
+                    <p class="form-hint">{{ t('admin.settings.context_hint') }}</p>
                 </div>
                 <div class="form-group">
-                    <label for="max_response_tokens">Резерв на ответ модели (токенов)</label>
+                    <label for="max_response_tokens">{{ t('admin.settings.response_reserve') }}</label>
                     {{ form.max_response_tokens(class="form-input", id="max_response_tokens") }}
-                    <p class="form-hint">Сколько токенов оставить модели на ответ; история обрезается с учётом резерва</p>
+                    <p class="form-hint">{{ t('admin.settings.response_hint') }}</p>
                 </div>
             </div>
         </div>
@@ -105,7 +105,8 @@ function refreshModels() {
             const currentVision = visionSelect.value;
 
             function fill(select, current) {
-                select.innerHTML = '<option value="">-- Не выбрана --</option>';
+                select.innerHTML = '<option value=""></option>';
+                select.options[0].textContent = t('admin.settings.not_selected');
                 models.forEach(m => {
                     const opt = document.createElement('option');
                     opt.value = m;
@@ -118,7 +119,7 @@ function refreshModels() {
                 if (current && models.indexOf(current) === -1) {
                     const opt = document.createElement('option');
                     opt.value = current;
-                    opt.textContent = current + ' (сохранена, сейчас недоступна)';
+                    opt.textContent = t('admin.settings.unavailable', { model: current });
                     opt.selected = true;
                     select.appendChild(opt);
                 }
@@ -127,10 +128,10 @@ function refreshModels() {
             fill(visionSelect, currentVision);
 
             if (models.length === 0) {
-                showToast('Модели не найдены. Проверьте, запущен ли LM Studio и правильные ли Host/Port.', 'error', 5000);
+                showToast(t('admin.settings.no_models'), 'error', 5000);
             }
         })
-        .catch(() => showToast('Не удалось подключиться к LM Studio', 'error'));
+        .catch(() => showToast(t('admin.settings.lm_unreachable'), 'error'));
 }
 </script>
 {% endblock %}

@@ -6,6 +6,7 @@ import threading
 import requests
 from flask import current_app, has_app_context
 
+from i18n import t
 from models import SiteSettings
 from services.jobs import JobCancelled
 
@@ -21,14 +22,14 @@ def generate_appearance_description(image_path, cancel_flag=None):
     settings = SiteSettings.get_settings()
 
     if not settings.vision_enabled or not settings.vision_model:
-        return False, "Vision модель не настроена"
+        return False, t('error.vision_not_configured')
 
     # Читаем и кодируем изображение в base64
     try:
         with open(image_path, 'rb') as f:
             image_data = base64.b64encode(f.read()).decode('utf-8')
     except Exception as e:
-        return False, f"Ошибка чтения файла: {str(e)}"
+        return False, t('error.vision_file_read', error=e)
 
     # Определяем MIME тип
     ext = os.path.splitext(image_path)[1].lower()
@@ -49,11 +50,8 @@ def generate_appearance_description(image_path, cancel_flag=None):
             "content": [
                 {
                     "type": "text",
-                    "text": "Опиши внешность персонажа на этом изображении на русском языке. "
-                            "Опиши подробно: пол, примерный возраст, цвет и длину волос, цвет глаз, "
-                            "телосложение, одежду, особые приметы и аксессуары. "
-                            "Пиши только описание внешности, без вступлений и лишних слов. "
-                            "Не используй фразы вроде 'На изображении' или 'Я вижу'."
+                    # Язык описания совпадает с языком интерфейса пользователя.
+                    "text": t('vision.prompt')
                 },
                 {
                     "type": "image_url",
@@ -95,7 +93,7 @@ def generate_appearance_description(image_path, cancel_flag=None):
             raise JobCancelled()
 
         if response.status_code != 200:
-            return False, f"Ошибка API: {response.status_code}"
+            return False, t('error.vision_api', status=response.status_code)
 
         if cancel_flag is not None:
             def watch():
@@ -132,7 +130,7 @@ def generate_appearance_description(image_path, cancel_flag=None):
             raise JobCancelled()
         description = description.strip()
         if not description:
-            return False, 'Модель не вернула описание'
+            return False, t('error.vision_no_description')
         return True, description
 
     except JobCancelled:
@@ -140,17 +138,17 @@ def generate_appearance_description(image_path, cancel_flag=None):
     except requests.exceptions.ConnectionError:
         if cancelled():
             raise JobCancelled()
-        return False, "Не удалось подключиться к LM Studio"
+        return False, t('error.vision_connect')
     except requests.exceptions.Timeout:
-        return False, "Превышено время ожидания"
+        return False, t('error.vision_timeout')
     except requests.exceptions.RequestException as e:
         if cancelled():
             raise JobCancelled()
-        return False, f"Ошибка: {str(e)}"
+        return False, t('error.runtime', error=e)
     except Exception as e:
         if cancelled():
             raise JobCancelled()
-        return False, f"Ошибка: {str(e)}"
+        return False, t('error.runtime', error=e)
     finally:
         watcher_stop.set()
         if response is not None:

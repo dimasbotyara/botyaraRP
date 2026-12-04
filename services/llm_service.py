@@ -4,6 +4,7 @@ import threading
 import requests
 from flask import current_app, has_app_context
 
+from i18n import t
 from models import SiteSettings
 
 
@@ -107,12 +108,9 @@ def build_messages(chat, user, character, settings):
     response_reserve = settings.max_response_tokens or 2048
     available_tokens = context_size - response_reserve - system_tokens
     if available_tokens <= 0:
-        raise ValueError(
-            'Системный промпт не помещается в контекст модели: '
-            f'промпт ~{system_tokens} токенов, контекст {context_size}, '
-            f'резерв ответа {response_reserve}. Увеличьте размер контекста '
-            'или сократите промпты в настройках.'
-        )
+        raise ValueError(t(
+            'error.prompt_too_long',
+            system=system_tokens, context=context_size, reserve=response_reserve))
 
     # === Собираем историю чата ===
     all_messages = Message.query.filter_by(chat_id=chat.id).order_by(
@@ -223,7 +221,7 @@ def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048):
 
         if response.status_code != 200:
             body = response.text[:300]
-            raise LLMError(f"Ошибка API LM Studio: {response.status_code} — {body}")
+            raise LLMError(t('error.llm_api', status=response.status_code, body=body))
 
         if cancel_flag is not None:
             def watch():
@@ -257,13 +255,13 @@ def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048):
 
     except requests.exceptions.ConnectionError:
         if not cancelled():
-            raise LLMError('Не удалось подключиться к LM Studio. Проверьте адрес и запуск сервера в настройках.')
+            raise LLMError(t('error.llm_connect'))
     except requests.exceptions.Timeout:
-        raise LLMError('Превышено время ожидания ответа от LM Studio.')
+        raise LLMError(t('error.llm_timeout'))
     except requests.exceptions.RequestException as e:
         # Закрытие соединения watcher'ом при отмене тоже даёт ошибку чтения.
         if not cancelled():
-            raise LLMError(f'Ошибка соединения с LM Studio: {e}')
+            raise LLMError(t('error.llm_connection', error=e))
     finally:
         watcher_stop.set()
         if response is not None:

@@ -2,7 +2,7 @@ import logging
 import os
 
 import click
-from flask import Flask, jsonify
+from flask import Flask, g, jsonify, request
 from flask_login import LoginManager
 from flask_migrate import Migrate, stamp, upgrade
 from flask_wtf import CSRFProtect
@@ -13,7 +13,6 @@ from models import SiteSettings, User, db
 
 login_manager = LoginManager()
 login_manager.login_view = 'auth.login'
-login_manager.login_message = 'Пожалуйста, войдите в аккаунт'
 login_manager.login_message_category = 'info'
 
 csrf = CSRFProtect()
@@ -30,6 +29,9 @@ _SCHEMA_ADDITIONS = {
     },
     'messages': {
         'is_greeting': 'BOOLEAN DEFAULT 0',
+    },
+    'users': {
+        'language': 'VARCHAR(5)',
     },
 }
 
@@ -69,6 +71,12 @@ def init_schema(app):
             upgrade()
 
 
+def _localized_login_message():
+    """Flash-сообщение «войдите в аккаунт» на языке текущего запроса."""
+    from i18n import t
+    return t('flash.login_required')
+
+
 def create_app():
     logging.basicConfig(
         level=logging.INFO,
@@ -77,6 +85,13 @@ def create_app():
 
     app = Flask(__name__)
     app.config.from_object(Config)
+
+    # Оверлей настроек: прямой переход на /settings/ открывает панель
+    # поверх экрана; шаблон определяет это по флагу settings_open.
+    @app.context_processor
+    def inject_settings_open():
+        from flask import request
+        return {'settings_open': request.args.get('panel') == 'settings'}
 
     # Создаём папки если не существуют
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
@@ -92,6 +107,11 @@ def create_app():
     # (аудит п. 6). Токен доступен шаблонам через csrf_token() и уходит
     # в fetch заголовком X-CSRFToken (см. static/js/main.js).
     csrf.init_app(app)
+
+    # Локализация интерфейса (русский/английский): t/tn/format_date в Jinja,
+    # автоопределение языка по cookie -> аккаунту -> Accept-Language.
+    import i18n
+    i18n.init_app(app)
 
     @login_manager.user_loader
     def load_user(user_id):
@@ -142,6 +162,33 @@ def create_app():
                 'site_settings': None,
             }
 
+    # Важно: сессии Flask ставят Set-Cookie с no-store и затирают прежний
+    # заголовок, поэтому cookie языка выставляется здесь, последним
+    # after_request, — а не при рендере настроек.
+    #
+    # 1) случай ?lang=... (переключатель на страницах входа) — явный выбор;
+    # 2) выбор в оверлее настроек (g.language_selected в /settings/update);
+    # 3) первый визит без явного выбора — фиксируем автоопределение по
+    #    Accept-Language, чтобы страницы входа и оверлей уже были на нём.
+    @app.after_request
+    def persist_language_cookie(response):
+        try:
+            from i18n import COOKIE_NAME, normalize_language, set_language_cookie
+            lang = normalize_language(request.args.get('lang'))
+            if not lang:
+                lang = getattr(g, 'language_selected', None)
+            if not lang:
+                if request.cookies.get(COOKIE_NAME):
+                    return response
+                from flask_login import current_user
+                if current_user.is_authenticated and getattr(current_user, 'language', None):
+                    return response
+                lang = i18n.get_locale()
+            set_language_cookie(response, lang)
+        except Exception:
+            logging.getLogger(__name__).debug('Не удалось сохранить язык в cookie')
+        return response
+
     init_schema(app)
     with app.app_context():
         # Инициализируем настройки сайта если их нет
@@ -158,6 +205,13 @@ def create_app():
     else:
         logging.getLogger(__name__).warning(
             'База не SQLite: очередь генерации работает в памяти одного процесса')
+
+    # Сообщение «требуется вход» берётся из словаря в момент запроса.
+    @login_manager.unauthorized_handler
+    def unauthorized():
+        from flask import flash, redirect, url_for
+        flash(_localized_login_message(), 'info')
+        return redirect(url_for('auth.login', next=request.full_path.rstrip('?')))
 
     register_cli(app)
     return app

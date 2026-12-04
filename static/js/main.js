@@ -2,6 +2,40 @@
    MAIN.JS — Глобальные утилиты
    ============================================================ */
 
+// ===== Локализация (см. i18n.py; словарь приходит в window.I18N) =====
+function t(key, params) {
+    const dict = window.I18N || {};
+    let text = dict[key];
+    if (text === undefined) return key;
+    if (params && typeof text === 'string') {
+        Object.keys(params).forEach(function(name) {
+            text = text.split('{' + name + '}').join(String(params[name]));
+        });
+    }
+    return text;
+}
+
+// Формы множественного числа: ru — 3 формы (через |), en — 2.
+function tn(key, n) {
+    const dict = window.I18N || {};
+    const raw = dict[key];
+    if (raw === undefined) return key;
+    if (typeof raw !== 'string' || raw.indexOf('|') === -1) return t(key, { n: n });
+    const forms = raw.split('|');
+    const abs = Math.abs(Number(n)) || 0;
+    let index = 0;
+    const lang = document.documentElement.lang || 'ru';
+    if (lang.indexOf('ru') === 0) {
+        if (abs % 10 === 1 && abs % 100 !== 11) index = 0;
+        else if (abs % 10 >= 2 && abs % 10 <= 4 && (abs % 100 < 12 || abs % 100 > 14)) index = 1;
+        else index = 2;
+    } else {
+        index = abs === 1 ? 0 : 1;
+    }
+    index = Math.min(index, forms.length - 1);
+    return forms[index].split('{n}').join(String(n));
+}
+
 // Lucide SVG icons, served locally (see static/ICON-LICENSE.txt).
 function nfIcon(name, size) {
     const cls = size ? `nf nf-${size}` : 'nf';
@@ -215,7 +249,7 @@ function appDialog(options) {
         const title = document.createElement('div');
         title.className = 'app-dialog-title';
         title.id = 'app-dialog-title';
-        title.textContent = options.title || 'Подтверждение';
+        title.textContent = options.title || t('js.confirm_title');
         dlg.appendChild(title);
 
         if (options.message) {
@@ -231,7 +265,7 @@ function appDialog(options) {
             input.className = 'form-input app-dialog-input';
             input.rows = options.rows || 3;
             input.value = options.value || '';
-            input.setAttribute('aria-label', options.title || 'Значение');
+            input.setAttribute('aria-label', options.title || t('js.message_title'));
             dlg.appendChild(input);
         }
 
@@ -241,12 +275,12 @@ function appDialog(options) {
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
         cancelBtn.className = 'btn btn-secondary';
-        cancelBtn.textContent = options.cancelText || 'Отмена';
+        cancelBtn.textContent = options.cancelText || t('js.cancel');
 
         const okBtn = document.createElement('button');
         okBtn.type = 'button';
         okBtn.className = 'btn ' + (options.danger ? 'btn-danger' : 'btn-primary');
-        okBtn.textContent = options.confirmText || 'ОК';
+        okBtn.textContent = options.confirmText || t('js.ok');
 
         if (!options.okOnly) actions.appendChild(cancelBtn);
         actions.appendChild(okBtn);
@@ -283,10 +317,10 @@ function appDialog(options) {
 function showConfirm(message, opts) {
     opts = opts || {};
     return appDialog({
-        title: opts.title || 'Подтверждение',
+        title: opts.title || t('js.confirm_title'),
         message: message,
         danger: opts.danger,
-        confirmText: opts.confirmText || 'Подтвердить',
+        confirmText: opts.confirmText || t('js.confirm'),
     });
 }
 
@@ -297,17 +331,17 @@ function showPrompt(message, value, opts) {
         withInput: true,
         value: value || '',
         rows: opts.rows || 3,
-        confirmText: opts.confirmText || 'Сохранить',
+        confirmText: opts.confirmText || t('js.save'),
     });
 }
 
 function showAlert(message, opts) {
     opts = opts || {};
     return appDialog({
-        title: opts.title || 'Сообщение',
+        title: opts.title || t('js.message_title'),
         message: message,
         okOnly: true,
-        confirmText: 'ОК',
+        confirmText: t('js.ok'),
     });
 }
 

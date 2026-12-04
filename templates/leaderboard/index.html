@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Таблица лидеров — {{ site_name }}{% endblock %}
+{% block title %}{{ t('leaderboard.page_title', site=site_name) }}{% endblock %}
 
 {% block content %}
 <div class="page-container">
-    <h1>🏆 Таблица лидеров</h1>
+    <h1>{{ t('leaderboard.title') }}</h1>
 
     <!-- Лидерборд пользователей -->
     <div class="leaderboard-section">
         <div class="leaderboard-header">
-            <h2>👥 Пользователи</h2>
+            <h2>{{ t('leaderboard.users') }}</h2>
             <div class="sort-buttons">
                 <a href="?sort_users=messages&sort_chars={{ sort_chars_by }}"
                    class="btn btn-sm {{ 'btn-primary' if sort_users_by == 'messages' else 'btn-secondary' }}">
-                    По сообщениям
+                    {{ t('leaderboard.by_messages') }}
                 </a>
                 <a href="?sort_users=chats&sort_chars={{ sort_chars_by }}"
                    class="btn btn-sm {{ 'btn-primary' if sort_users_by == 'chats' else 'btn-secondary' }}">
-                    По чатам
+                    {{ t('leaderboard.by_chats') }}
                 </a>
             </div>
         </div>
@@ -26,10 +26,10 @@
                 <thead>
                     <tr>
                         <th class="col-rank">#</th>
-                        <th>Пользователь</th>
-                        <th class="col-num">Сообщений</th>
-                        <th class="col-num">Чатов</th>
-                        <th class="col-date">Дата регистрации</th>
+                        <th>{{ t('leaderboard.user') }}</th>
+                        <th class="col-num">{{ t('leaderboard.messages') }}</th>
+                        <th class="col-num">{{ t('leaderboard.chats') }}</th>
+                        <th class="col-date">{{ t('leaderboard.registered') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -52,12 +52,12 @@
                         </td>
                         <td class="col-num">{{ user.total_messages }}</td>
                         <td class="col-num">{{ user.total_chats }}</td>
-                        <td class="col-date">{{ user.created_at.strftime('%d.%m.%Y') }}</td>
+                        <td class="col-date">{{ format_date(user.created_at) }}</td>
                     </tr>
                     {% endfor %}
                     {% if not user_stats %}
                     <tr>
-                        <td colspan="5" class="empty-row">Пока нет пользователей</td>
+                        <td colspan="5" class="empty-row">{{ t('leaderboard.no_users') }}</td>
                     </tr>
                     {% endif %}
                 </tbody>
@@ -68,19 +68,19 @@
     <!-- Лидерборд персонажей -->
     <div class="leaderboard-section">
         <div class="leaderboard-header">
-            <h2>🎭 Персонажи</h2>
+            <h2>{{ t('leaderboard.characters') }}</h2>
             <div class="sort-buttons">
                 <a href="?sort_users={{ sort_users_by }}&sort_chars=chats"
                    class="btn btn-sm {{ 'btn-primary' if sort_chars_by == 'chats' else 'btn-secondary' }}">
-                    По чатам
+                    {{ t('leaderboard.by_chats') }}
                 </a>
                 <a href="?sort_users={{ sort_users_by }}&sort_chars=messages"
                    class="btn btn-sm {{ 'btn-primary' if sort_chars_by == 'messages' else 'btn-secondary' }}">
-                    По сообщениям
+                    {{ t('leaderboard.by_messages') }}
                 </a>
                 <a href="?sort_users={{ sort_users_by }}&sort_chars=rating"
                    class="btn btn-sm {{ 'btn-primary' if sort_chars_by == 'rating' else 'btn-secondary' }}">
-                    По рейтингу
+                    {{ t('leaderboard.by_rating') }}
                 </a>
             </div>
         </div>
@@ -90,11 +90,11 @@
                 <thead>
                     <tr>
                         <th class="col-rank">#</th>
-                        <th>Персонаж</th>
-                        <th>Создатель</th>
-                        <th class="col-num">Чатов</th>
-                        <th class="col-num">Сообщений</th>
-                        <th class="col-num">Рейтинг</th>
+                        <th>{{ t('leaderboard.character') }}</th>
+                        <th>{{ t('leaderboard.creator') }}</th>
+                        <th class="col-num">{{ t('leaderboard.chats') }}</th>
+                        <th class="col-num">{{ t('leaderboard.messages') }}</th>
+                        <th class="col-num">{{ t('leaderboard.rating') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -138,7 +138,7 @@
                     {% endfor %}
                     {% if not char_stats %}
                     <tr>
-                        <td colspan="6" class="empty-row">Пока нет персонажей</td>
+                        <td colspan="6" class="empty-row">{{ t('leaderboard.no_characters') }}</td>
                     </tr>
                     {% endif %}
                 </tbody>

@@ -253,3 +253,33 @@
     color: var(--ctp-red);
     margin-top: 1rem;
 }
+
+/* Переключатель языка на страницах входа (до авторизации) */
+.auth-language-switcher {
+    display: flex;
+    gap: 0.4rem;
+    justify-content: center;
+    margin-bottom: 1.1rem;
+}
+
+.auth-language-link {
+    font-size: 0.78rem;
+    padding: 0.25rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    color: var(--text-sub0);
+    transition: all 0.2s;
+}
+
+.auth-language-link:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+    opacity: 1;
+}
+
+.auth-language-link.active {
+    background: rgba(var(--accent-rgb), 0.12);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+}
