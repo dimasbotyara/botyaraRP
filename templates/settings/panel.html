@@ -7,7 +7,7 @@
     <div class="settings-panel" id="settings-panel" role="dialog" aria-modal="true"
          aria-labelledby="settings-panel-title" tabindex="-1">
         <div class="settings-panel-header">
-            <h2 id="settings-panel-title">{{ t('settings.title') }}</h2>
+            <h2 id="settings-panel-title"><svg class="nf nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#settings"></use></svg> {{ t('settings.title') }}</h2>
             <button type="button" class="settings-close-btn" onclick="closeSettingsPanel()"
                     aria-label="{{ t('settings.close') }}" title="{{ t('settings.close') }}">
                 <svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#close"></use></svg>
