@@ -4,7 +4,18 @@ import os
 import uuid
 from urllib.parse import quote
 
-from flask import Blueprint, Response, current_app, jsonify, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    current_app,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    url_for,
+)
 from flask_login import current_user, login_required
 from PIL import Image, ImageDraw, ImageOps
 from PIL.PngImagePlugin import PngInfo
@@ -12,7 +23,8 @@ from PIL.PngImagePlugin import PngInfo
 from forms import CharacterForm
 from i18n import t
 from models import Character, SiteSettings, db
-from services.access import ban_guard
+from services.access import ban_guard, can_access_character
+from services.avatar_storage import avatar_path
 from services.character_card import (
     CardError,
     dump_character_card,
@@ -121,14 +133,45 @@ def save_avatar(file):
 
 
 def delete_avatar(filename):
-    """Удаляет файл аватарки."""
-    if filename:
-        filepath = os.path.join(current_app.config['UPLOAD_FOLDER'], filename)
-        if os.path.exists(filepath):
-            try:
-                os.remove(filepath)
-            except Exception as e:
-                current_app.logger.warning(f"Ошибка удаления аватара: {e}")
+    """Удаляет файл аватарки, не выходя за пределы приватного хранилища."""
+    filepath = avatar_path(current_app.config['UPLOAD_FOLDER'], filename)
+    if filepath and os.path.isfile(filepath):
+        try:
+            os.remove(filepath)
+        except OSError as e:
+            current_app.logger.warning('Ошибка удаления аватара %s: %s', filename, e)
+
+
+@character_bp.route('/avatar/<int:character_id>')
+def avatar(character_id):
+    """Отдаёт публичный аватар всем, а приватный — только владельцу/админу."""
+    character = Character.query.get_or_404(character_id)
+    if not character.avatar_filename:
+        abort(404)
+
+    if character.is_private and (
+        not current_user.is_authenticated or not can_access_character(character, current_user)
+    ):
+        # Не раскрываем посторонним ни наличие приватного персонажа, ни файла.
+        abort(404)
+
+    filepath = avatar_path(current_app.config['UPLOAD_FOLDER'], character.avatar_filename)
+    if not filepath or not os.path.isfile(filepath):
+        abort(404)
+
+    response = send_from_directory(
+        current_app.config['UPLOAD_FOLDER'],
+        os.path.basename(filepath),
+        conditional=True,
+    )
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    if character.is_private:
+        response.headers['Cache-Control'] = 'private, no-store'
+    else:
+        # Перед каждым повторным показом кеш проверяет статус доступа:
+        # персонажа могли перевести из публичного в приватный режим.
+        response.headers['Cache-Control'] = 'public, max-age=0, must-revalidate'
+    return response
 
 
 @character_bp.route('/create', methods=['GET', 'POST'])
@@ -301,8 +344,8 @@ def export_card_png(character_id):
 
     image = None
     if character.avatar_filename:
-        path = os.path.join(current_app.config['UPLOAD_FOLDER'], character.avatar_filename)
-        if os.path.exists(path):
+        path = avatar_path(current_app.config['UPLOAD_FOLDER'], character.avatar_filename)
+        if path and os.path.isfile(path):
             try:
                 image = Image.open(path)
                 image.load()
@@ -379,8 +422,8 @@ def generate_appearance(character_id):
     if not settings.vision_enabled or not settings.vision_model:
         return jsonify({'error': t('error.vision_not_configured')}), 400
 
-    image_path = os.path.join(current_app.config['UPLOAD_FOLDER'], character.avatar_filename)
-    if not os.path.exists(image_path):
+    image_path = avatar_path(current_app.config['UPLOAD_FOLDER'], character.avatar_filename)
+    if not image_path or not os.path.isfile(image_path):
         return jsonify({'error': t('error.avatar_not_found')}), 404
 
     # Одна активная задача на персонажа: повторный клик не плодит потоки

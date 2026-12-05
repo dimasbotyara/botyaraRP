@@ -99,7 +99,7 @@ Admin rights are managed via `admins.txt` in the project root (override the path
 
 `admins.txt` is not tracked by Git (just like `.env`).
 
-The SQLite database is created at `instance/app.db` and uploads are stored in `static/uploads/`; neither is tracked by Git.
+The SQLite database is created at `instance/app.db` and uploaded avatars are stored outside the public static directory in `instance/uploads/`; these files are not tracked by Git. Existing files in `static/uploads/` are moved there automatically on startup so private-character avatars can be access-checked.
 
 ### 🗂️ Database migrations (Alembic)
 
@@ -124,7 +124,7 @@ Styles are split by component (audit item 51): `static/css/tokens.css` (palette 
 - All state-changing requests (including JSON/fetch) require a CSRF token; the frontend sends it automatically via the `X-CSRFToken` header.
 - **IP bans affect everyone behind that IP** (shared NAT/proxy). Prefer username bans when possible. Banned users cannot create or modify characters, chats and messages.
 - Passwords must be at least 8 characters; login attempts are rate-limited per IP+username; logout is POST-only.
-- Backups merge by natural keys (username, creator+name, …), never overwrite existing passwords, skip records with broken references, and commit atomically. The restore upload size is limited by `MAX_CONTENT_LENGTH_MB`.
+- Backups merge by natural keys (username, creator+name, …), never overwrite existing passwords, skip records with broken references, and commit database changes atomically. Restore uploads are limited by `MAX_CONTENT_LENGTH_MB`; archive preflight also caps the ZIP at 272 MiB, 20,000 entries, 64 MiB of JSON, and 256 MiB expanded data. Each avatar is limited to 10 MiB and 20 megapixels, and suspicious compression ratios are rejected.
 - Vision appearance descriptions run as background jobs with progress and cancellation (audit item 50): the page is not blocked and repeated clicks do not spawn duplicate jobs.
 
 ## ✅ Tests
@@ -143,7 +143,7 @@ npx playwright install chromium   # browsers are only needed for e2e
 npm run e2e                       # the app is started automatically (seed data + LM Studio stub)
 ```
 
-Specs live in `tests/e2e/specs/` (login, main page, chat with streaming, cancellation, variants and the context meter, character cards, settings overlay and themes, RU/EN switching, admin) and run in two projects: desktop and mobile. Screenshots are compared against committed baselines (`toHaveScreenshot`); while a baseline is missing the test attaches the screenshot to the report instead of failing. Create baselines with `npm run e2e:update` and commit them. CI (`Tests / e2e`) installs browsers automatically and uploads the report as an artifact.
+Specs live in `tests/e2e/specs/` (login, main page, public/private avatar access, chat with streaming, cancellation, variants and the context meter, character cards, settings overlay and themes, RU/EN switching, admin) and run in two projects: desktop and mobile. Screenshots are compared against committed baselines (`toHaveScreenshot`); while a baseline is missing the test attaches the screenshot to the report instead of failing. Create baselines with `npm run e2e:update` and commit them. CI (`Tests / e2e`) installs browsers automatically and uploads the report as an artifact.
 
 ## Local assets
 

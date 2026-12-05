@@ -56,7 +56,8 @@ class LegacyAdoptionTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         uri = 'sqlite:///' + tmp.name + '/old.db'
         with patch.object(Config, 'SQLALCHEMY_DATABASE_URI', uri), \
-             patch.object(Config, 'UPLOAD_FOLDER', tmp.name + '/uploads'):
+             patch.object(Config, 'UPLOAD_FOLDER', tmp.name + '/uploads'), \
+             patch.object(Config, 'LEGACY_UPLOAD_FOLDER', tmp.name + '/legacy-static/uploads'):
             # Имитируем старую базу: create_all без новых колонок
             legacy = Flask(__name__)
             legacy.config['SQLALCHEMY_DATABASE_URI'] = uri

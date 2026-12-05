@@ -53,7 +53,7 @@
             {% for char in characters %}
             <a href="{{ url_for('chat.character_chats', character_id=char.id) }}" class="profile-char-card">
                 {% if char.avatar_filename %}
-                <img src="{{ url_for('static', filename='uploads/' + char.avatar_filename) }}"
+                <img src="{{ url_for('character.avatar', character_id=char.id) }}"
                      alt="" class="profile-char-avatar">
                 {% else %}
                 <div class="profile-char-avatar-placeholder">{{ char.name[0].upper() }}</div>

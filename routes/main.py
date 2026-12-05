@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, jsonify, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import or_
 
@@ -59,7 +59,7 @@ def search_characters_api():
         result.append({
             'id': c.id,
             'name': c.name,
-            'avatar_filename': c.avatar_filename,
+            'avatar_url': url_for('character.avatar', character_id=c.id) if c.avatar_filename else None,
             'appearance': c.appearance or '',
             'is_private': c.is_private,
             'creator': c.creator.username if c.creator else '',

@@ -27,7 +27,7 @@
                 <a href="{{ url_for('chat.character_chats', character_id=char.id) }}" class="character-card-link">
                     <div class="character-avatar-wrapper">
                         {% if char.avatar_filename %}
-                        <img src="{{ url_for('static', filename='uploads/' + char.avatar_filename) }}"
+                        <img src="{{ url_for('character.avatar', character_id=char.id) }}"
                              alt="{{ char.name }}"
                              class="character-avatar"
                              loading="lazy">
@@ -103,8 +103,8 @@ const runSearch = debounce(query => {
                 <div class="character-card" data-character-id="${c.id}">
                     <a href="/chat/character/${c.id}" class="character-card-link">
                         <div class="character-avatar-wrapper">
-                            ${c.avatar_filename
-                                ? `<img src="/static/uploads/${encodeURIComponent(c.avatar_filename)}" alt="${escapeAttribute(c.name)}" class="character-avatar" loading="lazy">`
+                            ${c.avatar_url
+                                ? `<img src="${escapeAttribute(c.avatar_url)}" alt="${escapeAttribute(c.name)}" class="character-avatar" loading="lazy">`
                                 : `<div class="character-avatar character-avatar-placeholder">${escapeHtml((c.name[0] || "?").toUpperCase())}</div>`
                             }
                         </div>

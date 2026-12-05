@@ -19,6 +19,8 @@ def seed(app):
     """Детерминированные данные для скриншотов и сценариев."""
     from datetime import datetime, timezone
 
+    from PIL import Image
+
     from models import Character, Chat, Message, SiteSettings, User, db
 
     with app.app_context():
@@ -31,7 +33,11 @@ def seed(app):
         demo = User(username='demo', theme='dark')
         demo.set_password('demo-password-123')
         demo.is_admin = True
-        db.session.add(demo)
+        owner = User(username='avatar-owner', theme='dark')
+        owner.set_password('avatar-owner-password-123')
+        reader = User(username='avatar-reader', theme='dark')
+        reader.set_password('avatar-reader-password-123')
+        db.session.add_all((demo, owner, reader))
         db.session.flush()
 
         fixed = datetime(2026, 1, 15, 12, 0, 0, tzinfo=timezone.utc)
@@ -40,10 +46,21 @@ def seed(app):
             first_message='Привет! Рада тебя видеть.',
             behavior='Дружелюбная и любопытная. Любит кофе и книги.',
             appearance='Тёмные волосы, зелёные глаза.',
-            is_private=False, created_at=fixed,
+            is_private=False, avatar_filename='public-e2e.png', created_at=fixed,
         )
-        db.session.add(hero)
+        private_hero = Character(
+            name='Секретная Алиса', creator_id=owner.id,
+            behavior='Приватный тестовый персонаж.',
+            is_private=True, avatar_filename='private-e2e.png', created_at=fixed,
+        )
+        db.session.add_all((hero, private_hero))
         db.session.flush()
+
+        os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+        Image.new('RGB', (12, 12), (20, 80, 140)).save(
+            os.path.join(app.config['UPLOAD_FOLDER'], hero.avatar_filename), 'PNG')
+        Image.new('RGB', (12, 12), (140, 80, 20)).save(
+            os.path.join(app.config['UPLOAD_FOLDER'], private_hero.avatar_filename), 'PNG')
 
         chat = Chat(user_id=demo.id, character_id=hero.id, title='Тестовый чат', created_at=fixed)
         db.session.add(chat)
@@ -74,6 +91,7 @@ def main():
 
     from config import Config
     Config.UPLOAD_FOLDER = os.path.join(tmp, 'uploads')
+    Config.LEGACY_UPLOAD_FOLDER = os.path.join(tmp, 'legacy-static', 'uploads')
     # admins.txt — во временную папку, demo в списке: файловый источник
     # прав не должен снимать админку с сид-пользователя.
     Config.ADMINS_FILE = os.path.join(tmp, 'admins.txt')
