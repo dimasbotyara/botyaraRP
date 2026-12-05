@@ -31,7 +31,7 @@
             <div class="form-column-avatar">
                 <div class="avatar-upload-area" id="avatar-upload-area">
                     {% if editing and character and character.avatar_filename %}
-                    <img src="{{ url_for('static', filename='uploads/' + character.avatar_filename) }}"
+                    <img src="{{ url_for('character.avatar', character_id=character.id) }}"
                          alt="{{ t('character.avatar_alt') }}"
                          class="avatar-preview"
                          id="avatar-preview">

@@ -6,7 +6,7 @@
    Конфигурация приходит из data-атрибутов контейнера .chat-layout
    (см. templates/chat/chat.html):
      data-character-id, data-active-chat-id, data-character-name,
-     data-site-name, data-character-avatar
+     data-site-name, data-character-avatar-url
 
    Все top-level объявления — var/function: inline-обработчики
    (onclick="...") должны видеть их в глобальной области.
@@ -17,7 +17,7 @@ var CHARACTER_ID = Number(CHAT_ROOT.dataset.characterId) || 0;
 var ACTIVE_CHAT_ID = CHAT_ROOT.dataset.activeChatId ? Number(CHAT_ROOT.dataset.activeChatId) : null;
 var CHARACTER_NAME = CHAT_ROOT.dataset.characterName || '';
 var SITE_NAME = CHAT_ROOT.dataset.siteName || '';
-var CHARACTER_AVATAR = CHAT_ROOT.dataset.characterAvatar || '';
+var CHARACTER_AVATAR_URL = CHAT_ROOT.dataset.characterAvatarUrl || '';
 
 var isGenerating = false;
 var isSending = false;
@@ -183,8 +183,8 @@ function syncRegenerateButtons() {
 }
 
 function botAvatarHtml() {
-    return CHARACTER_AVATAR
-        ? `<img src="/static/uploads/${encodeURIComponent(CHARACTER_AVATAR)}" alt="" class="message-bot-avatar">`
+    return CHARACTER_AVATAR_URL
+        ? `<img src="${escapeAttribute(CHARACTER_AVATAR_URL)}" alt="" class="message-bot-avatar">`
         : `<div class="message-bot-avatar message-bot-avatar-placeholder">${escapeHtml((CHARACTER_NAME[0] || "?").toUpperCase())}</div>`;
 }
 

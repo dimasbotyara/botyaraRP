@@ -110,7 +110,7 @@
                         <td>
                             <div class="lb-character">
                                 {% if char.avatar_filename %}
-                                <img src="{{ url_for('static', filename='uploads/' + char.avatar_filename) }}"
+                                <img src="{{ url_for('character.avatar', character_id=char.id) }}"
                                      class="lb-avatar" alt="">
                                 {% else %}
                                 <div class="lb-avatar lb-avatar-placeholder">{{ char.name[0].upper() }}</div>

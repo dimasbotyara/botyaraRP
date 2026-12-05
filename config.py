@@ -120,7 +120,11 @@ class Config:
     SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL') or (
         'sqlite:///' + os.path.join(basedir, 'instance', 'app.db'))
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    UPLOAD_FOLDER = os.path.join(basedir, 'static', 'uploads')
+    # Пользовательские изображения хранятся вне Flask static root:
+    # доступ к аватарам проходит через проверяющий права маршрут.
+    UPLOAD_FOLDER = os.path.join(basedir, 'instance', 'uploads')
+    # Однократный перенос файлов из прежней публичной папки при обновлении.
+    LEGACY_UPLOAD_FOLDER = os.path.join(basedir, 'static', 'uploads')
     # Общий лимит тела запроса. Восстановление больших бэкапов тоже
     # ограничено этим значением — увеличьте MAX_CONTENT_LENGTH_MB при
     # необходимости (аватарки отдельно ограничены 10 МБ в коде).

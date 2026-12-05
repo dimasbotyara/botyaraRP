@@ -16,7 +16,7 @@
      data-active-chat-id="{{ active_chat.id if active_chat else '' }}"
      data-character-name="{{ character.name }}"
      data-site-name="{{ site_name }}"
-     data-character-avatar="{{ character.avatar_filename or '' }}">
+     data-character-avatar-url="{{ url_for('character.avatar', character_id=character.id) if character.avatar_filename else '' }}">
     <aside class="chat-sidebar" id="chat-sidebar" aria-label="{{ t('chat.sidebar_aria') }}">
         <div class="sidebar-header">
             <a href="{{ url_for('main.index') }}" class="btn btn-secondary btn-sm btn-full">
@@ -55,7 +55,7 @@
         <div class="sidebar-character-info">
             <div class="sidebar-char-avatar">
                 {% if character.avatar_filename %}
-                <img src="{{ url_for('static', filename='uploads/' + character.avatar_filename) }}" alt="">
+                <img src="{{ url_for('character.avatar', character_id=character.id) }}" alt="">
                 {% else %}
                 <div class="avatar-mini-placeholder">{{ character.name[0].upper() }}</div>
                 {% endif %}
@@ -84,7 +84,7 @@
                 <div class="message message-bot" data-message-id="{{ msg.id }}">
                     <div class="message-bot-header">
                         {% if character.avatar_filename %}
-                        <img src="{{ url_for('static', filename='uploads/' + character.avatar_filename) }}" alt="" class="message-bot-avatar">
+                        <img src="{{ url_for('character.avatar', character_id=character.id) }}" alt="" class="message-bot-avatar">
                         {% else %}
                         <div class="message-bot-avatar message-bot-avatar-placeholder">{{ character.name[0].upper() }}</div>
                         {% endif %}
@@ -126,7 +126,7 @@
             <div class="chat-empty-state">
                 <div class="chat-empty-avatar">
                     {% if character.avatar_filename %}
-                    <img src="{{ url_for('static', filename='uploads/' + character.avatar_filename) }}" alt="">
+                    <img src="{{ url_for('character.avatar', character_id=character.id) }}" alt="">
                     {% else %}
                     <div class="avatar-mini-placeholder">{{ character.name[0].upper() }}</div>
                     {% endif %}

@@ -160,8 +160,8 @@ def create_app():
     # Оверлей настроек: прямой переход на /settings/ открывает панель
     # поверх экрана; шаблон определяет это по флагу settings_open.
     # Ссылки на статику с версией файла: static_url('css/base.css').
-    # Голый url_for('static', ...) остаётся для пользовательских
-    # загрузок (uploads) — у них уникальные имена файлов.
+    # Пользовательские изображения идут через character.avatar, а не
+    # через public static, чтобы проверять доступ к приватным персонажам.
     app.jinja_env.globals['static_url'] = make_static_url(app)
 
     @app.context_processor
@@ -183,8 +183,15 @@ def create_app():
             'active_theme_mantle': THEME_BY_ID[active_theme]['mantle'],
         }
 
-    # Создаём папки если не существуют
-    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+    # Загруженные аватары должны храниться вне public static. При обновлении
+    # старые static/uploads автоматически переезжают в закрытую папку; если
+    # убрать старую публичную папку не удалось, приложение не стартует.
+    from services.avatar_storage import prepare_avatar_storage
+    prepare_avatar_storage(
+        app.config['UPLOAD_FOLDER'],
+        app.config.get('LEGACY_UPLOAD_FOLDER'),
+        app.static_folder,
+    )
     instance_path = os.path.join(os.path.abspath(os.path.dirname(__file__)), 'instance')
     os.makedirs(instance_path, exist_ok=True)
 

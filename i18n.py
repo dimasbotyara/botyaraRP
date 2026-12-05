@@ -525,6 +525,7 @@ RU = {
 
     # --- Бэкапы (сообщения сервиса) ---
     'backup.no_json': 'Файл backup.json не найден в архиве',
+    'backup.archive_limits_exceeded': 'Архив превышает допустимые ограничения или содержит некорректные файлы',
     'backup.unsupported_version': 'Неподдерживаемая версия бэкапа: {version}',
     'backup.corrupted_section': 'Повреждённый бэкап: секция {section} должна быть списком объектов',
     'backup.bad_zip': 'Архив повреждён или не является ZIP-файлом',
@@ -1093,6 +1094,7 @@ EN = {
 
     # --- Backups (service messages) ---
     'backup.no_json': 'backup.json was not found in the archive',
+    'backup.archive_limits_exceeded': 'The archive exceeds allowed limits or contains invalid files',
     'backup.unsupported_version': 'Unsupported backup version: {version}',
     'backup.corrupted_section': 'Corrupted backup: section {section} must be a list of objects',
     'backup.bad_zip': 'The archive is corrupted or is not a ZIP file',

@@ -7,6 +7,8 @@ import unittest
 import zipfile
 from unittest.mock import patch
 
+from PIL import Image
+
 from models import Character, Chat, Message, SiteSettings, User, db
 from services.backup_service import create_backup, restore_backup
 from tests.base import AppTestCase
@@ -170,8 +172,8 @@ class BackupRestoreTests(AppTestCase):
     def test_images_extracted_after_commit(self):
         uploads = self.app.config['UPLOAD_FOLDER']
         os.makedirs(uploads, exist_ok=True)
-        with open(os.path.join(uploads, 'avatar.png'), 'wb') as f:
-            f.write(b'fake image bytes')
+        Image.new('RGB', (16, 16), (30, 50, 70)).save(
+            os.path.join(uploads, 'avatar.png'), 'PNG')
         backup_path = self._backup()
         os.remove(os.path.join(uploads, 'avatar.png'))
         with self.app.app_context():
@@ -179,6 +181,83 @@ class BackupRestoreTests(AppTestCase):
             self.assertTrue(success)
             self.assertEqual(stats['images_added'], 1)
         self.assertTrue(os.path.exists(os.path.join(uploads, 'avatar.png')))
+
+    def test_expanded_archive_limit_is_checked_before_database_changes(self):
+        backup_path = os.path.join(self.tempdir.name, 'oversized-expanded.zip')
+        with zipfile.ZipFile(backup_path, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('backup.json', json.dumps({'version': 1, 'users': []}))
+
+        with self.app.app_context(), patch('services.backup_service.MAX_BACKUP_TOTAL_BYTES', 8):
+            before = User.query.count()
+            success, message, _ = restore_backup(backup_path, self.app.config['UPLOAD_FOLDER'])
+            self.assertFalse(success)
+            self.assertIn('ограничения', message)
+            self.assertEqual(User.query.count(), before)
+
+    def test_archive_file_size_is_checked_before_opening_zip(self):
+        backup_path = os.path.join(self.tempdir.name, 'archive-too-large.zip')
+        with zipfile.ZipFile(backup_path, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('backup.json', json.dumps({'version': 1, 'users': []}))
+
+        with self.app.app_context(), patch('services.backup_service.MAX_BACKUP_ARCHIVE_BYTES', 1):
+            before = User.query.count()
+            success, message, _ = restore_backup(backup_path, self.app.config['UPLOAD_FOLDER'])
+            self.assertFalse(success)
+            self.assertIn('ограничения', message)
+            self.assertEqual(User.query.count(), before)
+
+    def test_archive_entry_count_is_limited(self):
+        backup_path = os.path.join(self.tempdir.name, 'too-many-entries.zip')
+        with zipfile.ZipFile(backup_path, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('backup.json', json.dumps({'version': 1, 'users': []}))
+            archive.writestr('unused.txt', 'extra entry')
+
+        with self.app.app_context(), patch('services.backup_service.MAX_BACKUP_ENTRIES', 1):
+            before = User.query.count()
+            success, message, _ = restore_backup(backup_path, self.app.config['UPLOAD_FOLDER'])
+            self.assertFalse(success)
+            self.assertIn('ограничения', message)
+            self.assertEqual(User.query.count(), before)
+
+    def test_suspicious_compression_ratio_is_rejected(self):
+        backup_path = os.path.join(self.tempdir.name, 'high-ratio.zip')
+        data = {'version': 1, 'users': [], 'padding': 'x' * 10_000}
+        with zipfile.ZipFile(backup_path, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('backup.json', json.dumps(data))
+
+        with self.app.app_context(), patch('services.backup_service.MAX_BACKUP_COMPRESSION_RATIO', 1):
+            before = User.query.count()
+            success, message, _ = restore_backup(backup_path, self.app.config['UPLOAD_FOLDER'])
+            self.assertFalse(success)
+            self.assertIn('ограничения', message)
+            self.assertEqual(User.query.count(), before)
+
+    def test_traversal_archive_member_is_rejected_before_database_changes(self):
+        backup_path = os.path.join(self.tempdir.name, 'traversal.zip')
+        with zipfile.ZipFile(backup_path, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('backup.json', json.dumps({'version': 1, 'users': []}))
+            archive.writestr('uploads/../escape.png', b'not an image')
+
+        with self.app.app_context():
+            before = User.query.count()
+            success, message, _ = restore_backup(backup_path, self.app.config['UPLOAD_FOLDER'])
+            self.assertFalse(success)
+            self.assertIn('ограничения', message)
+            self.assertEqual(User.query.count(), before)
+            self.assertFalse(os.path.exists(os.path.join(self.tempdir.name, 'escape.png')))
+
+    def test_invalid_image_is_rejected_before_database_changes(self):
+        backup_path = os.path.join(self.tempdir.name, 'invalid-image.zip')
+        with zipfile.ZipFile(backup_path, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('backup.json', json.dumps({'version': 1, 'users': []}))
+            archive.writestr('uploads/avatar.png', b'not a PNG image')
+
+        with self.app.app_context():
+            before = User.query.count()
+            success, message, _ = restore_backup(backup_path, self.app.config['UPLOAD_FOLDER'])
+            self.assertFalse(success)
+            self.assertIn('ограничения', message)
+            self.assertEqual(User.query.count(), before)
 
     def test_restore_normalizes_legacy_ai_roleplay_site_name(self):
         zip_path = self.tempdir.name + '/legacy_name.zip'

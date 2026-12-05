@@ -19,6 +19,7 @@ class AppTestCase(unittest.TestCase):
         # синхронизация на запросах остаётся и проверяется тестами.
         with patch.object(Config, 'SQLALCHEMY_DATABASE_URI', 'sqlite:///' + self.tempdir.name + '/test.db'), \
              patch.object(Config, 'UPLOAD_FOLDER', self.tempdir.name + '/uploads'), \
+             patch.object(Config, 'LEGACY_UPLOAD_FOLDER', self.tempdir.name + '/legacy-static/uploads'), \
              patch.object(Config, 'ADMINS_FILE', self.tempdir.name + '/admins.txt'), \
              patch.object(Config, 'ADMINS_FILE_WATCH', False):
             self.app = create_app()

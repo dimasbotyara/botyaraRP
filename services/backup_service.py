@@ -1,12 +1,199 @@
 import json
 import os
+import shutil
+import stat
 import tempfile
+import warnings
 import zipfile
 from datetime import datetime
 
+from PIL import Image
+
 from i18n import t
 from models import ActivityLog, Ban, Character, Chat, Message, SiteSettings, User, db
+from services.avatar_storage import avatar_path, is_safe_avatar_filename
 from services.timeutils import iso_utc, to_storage, utcnow
+
+# Верхние границы распакованного содержимого. Лимит HTTP-тела защищает
+# только сжатый архив, поэтому проверяем также metadata и реальные байты.
+MAX_BACKUP_ENTRIES = 20_000
+MAX_BACKUP_ARCHIVE_BYTES = 272 * 1024 * 1024
+MAX_BACKUP_JSON_BYTES = 64 * 1024 * 1024
+MAX_BACKUP_TOTAL_BYTES = 256 * 1024 * 1024
+MAX_BACKUP_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_BACKUP_COMPRESSION_RATIO = 500
+MAX_BACKUP_IMAGE_PIXELS = 20_000_000
+
+_IMAGE_FORMAT_BY_EXTENSION = {
+    '.gif': 'GIF',
+    '.jpeg': 'JPEG',
+    '.jpg': 'JPEG',
+    '.png': 'PNG',
+    '.webp': 'WEBP',
+}
+
+
+class BackupArchiveError(ValueError):
+    """Архив не соответствует допустимому формату/лимитам восстановления."""
+
+
+def _read_zip_member_limited(archive, info, limit):
+    """Читает ZIP member потоково и не принимает больше заданного лимита."""
+    chunks = []
+    total = 0
+    with archive.open(info, 'r') as source:
+        while True:
+            chunk = source.read(min(64 * 1024, limit - total + 1))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                raise BackupArchiveError('member exceeds limit')
+            chunks.append(chunk)
+    if total != info.file_size:
+        raise BackupArchiveError('member size does not match archive metadata')
+    return b''.join(chunks)
+
+
+def _validate_backup_members(archive):
+    """Проверяет центральный каталог ZIP до парсинга/извлечения данных."""
+    infos = archive.infolist()
+    if len(infos) > MAX_BACKUP_ENTRIES:
+        raise BackupArchiveError('too many archive entries')
+
+    if not any(not info.is_dir() and info.filename == 'backup.json' for info in infos):
+        raise KeyError('backup.json')
+
+    backup_info = None
+    image_infos = {}
+    total_size = 0
+    for info in infos:
+        name = info.filename
+        mode = info.external_attr >> 16
+        if stat.S_ISLNK(mode):
+            raise BackupArchiveError('symbolic links are not allowed')
+        if info.flag_bits & 0x1:
+            raise BackupArchiveError('encrypted members are not supported')
+        if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise BackupArchiveError('unsupported compression method')
+        if info.file_size < 0 or info.compress_size < 0:
+            raise BackupArchiveError('invalid archive size')
+
+        total_size += info.file_size
+        if total_size > MAX_BACKUP_TOTAL_BYTES:
+            raise BackupArchiveError('archive expanded size exceeds limit')
+        if info.file_size and (
+            info.compress_size == 0
+            or info.file_size > info.compress_size * MAX_BACKUP_COMPRESSION_RATIO
+        ):
+            raise BackupArchiveError('suspicious compression ratio')
+
+        if info.is_dir():
+            if name != 'uploads/':
+                raise BackupArchiveError('unexpected directory entry')
+            continue
+
+        if name == 'backup.json':
+            if backup_info is not None or info.file_size > MAX_BACKUP_JSON_BYTES:
+                raise BackupArchiveError('invalid or oversized backup.json')
+            backup_info = info
+            continue
+
+        if not name.startswith('uploads/'):
+            raise BackupArchiveError('unexpected archive member')
+        filename = name[len('uploads/'):]
+        if not is_safe_avatar_filename(filename) or filename in image_infos:
+            raise BackupArchiveError('invalid or duplicate image filename')
+        if info.file_size > MAX_BACKUP_IMAGE_BYTES:
+            raise BackupArchiveError('image exceeds limit')
+        image_infos[filename] = info
+
+    if backup_info is None:
+        raise KeyError('backup.json')
+    return backup_info, image_infos
+
+
+def _stage_and_validate_images(archive, image_infos, staging_folder):
+    """Потоково сохраняет изображения во временную папку и проверяет их."""
+    staged = {}
+    for filename, info in image_infos.items():
+        stage_path = os.path.join(staging_folder, filename)
+        _read_zip_member_to_file(archive, info, stage_path, MAX_BACKUP_IMAGE_BYTES)
+        expected_format = _IMAGE_FORMAT_BY_EXTENSION[os.path.splitext(filename)[1].lower()]
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter('error', Image.DecompressionBombWarning)
+                with Image.open(stage_path) as image:
+                    if image.format != expected_format:
+                        raise BackupArchiveError('image format does not match filename')
+                    if image.width * image.height > MAX_BACKUP_IMAGE_PIXELS:
+                        raise BackupArchiveError('image dimensions exceed limit')
+                    image.verify()
+        except BackupArchiveError:
+            raise
+        except (Image.DecompressionBombError, Image.DecompressionBombWarning, OSError, ValueError) as exc:
+            raise BackupArchiveError('invalid image data') from exc
+        staged[filename] = stage_path
+    return staged
+
+
+def _read_zip_member_to_file(archive, info, destination, limit):
+    total = 0
+    with archive.open(info, 'r') as source, open(destination, 'xb') as output:
+        while True:
+            chunk = source.read(min(64 * 1024, limit - total + 1))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                raise BackupArchiveError('image exceeds limit')
+            output.write(chunk)
+    if total != info.file_size:
+        raise BackupArchiveError('image size does not match archive metadata')
+
+
+def _install_staged_image(staged_path, upload_folder, filename):
+    """Атомарно переносит уже проверенное изображение в uploads."""
+    destination = avatar_path(upload_folder, filename)
+    if not destination:
+        raise BackupArchiveError('unsafe image destination')
+    os.makedirs(upload_folder, exist_ok=True)
+
+    existed = os.path.isfile(destination)
+    if existed and _files_equal(staged_path, destination):
+        return 'skipped'
+
+    fd, temporary_path = tempfile.mkstemp(prefix='.restore-', suffix='.tmp', dir=upload_folder)
+    try:
+        with os.fdopen(fd, 'wb') as output, open(staged_path, 'rb') as source:
+            shutil.copyfileobj(source, output, length=64 * 1024)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary_path, destination)
+    except Exception:
+        try:
+            os.unlink(temporary_path)
+        except OSError:
+            pass
+        raise
+    return 'updated' if existed else 'added'
+
+
+def _files_equal(first, second):
+    """Сравнивает два файла без чтения целиком в память."""
+    try:
+        if os.path.getsize(first) != os.path.getsize(second):
+            return False
+        with open(first, 'rb') as left, open(second, 'rb') as right:
+            while True:
+                a = left.read(64 * 1024)
+                b = right.read(64 * 1024)
+                if a != b:
+                    return False
+                if not a:
+                    return True
+    except OSError:
+        return False
 
 
 def create_backup(upload_folder, db_path):
@@ -41,34 +228,40 @@ def create_backup(upload_folder, db_path):
         json_str = json.dumps(data, ensure_ascii=False, indent=2, default=str)
         zf.writestr('backup.json', json_str)
 
-        # Записываем аватарки
-        if os.path.exists(upload_folder):
-            for filename in os.listdir(upload_folder):
-                filepath = os.path.join(upload_folder, filename)
-                if os.path.isfile(filepath):
+        # Записываем только допустимые файлы аватаров из закрытого хранилища.
+        if os.path.isdir(upload_folder):
+            for filename in sorted(os.listdir(upload_folder)):
+                filepath = avatar_path(upload_folder, filename)
+                if filepath and os.path.isfile(filepath):
                     zf.write(filepath, f'uploads/{filename}')
 
     return backup_path
 
 
+def _validate_backup_data(data):
+    if not isinstance(data, dict) or data.get('version') != 1:
+        version = data.get('version') if isinstance(data, dict) else None
+        return False, version
+
+    for section in ('users', 'characters', 'chats', 'messages', 'bans'):
+        value = data.get(section, [])
+        if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
+            raise BackupArchiveError(f'invalid section: {section}')
+    if not isinstance(data.get('site_settings', {}), dict):
+        raise BackupArchiveError('invalid site settings')
+    return True, None
+
+
 def restore_backup(zip_path, upload_folder):
     """
-    Восстанавливает из ZIP-бэкапа (аудит п. 34).
+    Восстанавливает из ZIP-бэкапа с предварительной проверкой размеров,
+    состава и изображений. До успешного preflight данные БД не меняются.
 
-    Семантика слияния:
-    - пользователи сопоставляются по логину; пароль существующего
-      пользователя НЕ меняется, новые добавляются с хешем из бэкапа;
-    - персонажи сопоставляются по (создатель, имя), чаты — по
-      (пользователь, персонаж, дата создания), сообщения — по
-      (чат, роль, дата, текст); id из бэкапа отображаются в локальные,
-      поэтому конфликты id не затирают чужие данные;
-    - записи с нерешаемыми ссылками пропускаются и считаются в stats.
+    Семантика слияния и атомарность БД сохраняются: все записи коммитятся
+    один раз в конце; изображения сначала проходят проверку в staging,
+    а затем устанавливаются атомарной заменой.
 
-    Атомарность: все изменения БД коммитятся один раз в конце; при
-    ошибке — полный откат. Картинки извлекаются только после успешного
-    коммита БД.
-
-    Возвращает (success: bool, message: str, stats: dict)
+    Возвращает (success: bool, message: str, stats: dict).
     """
     stats = {
         'users_restored': 0,
@@ -83,76 +276,71 @@ def restore_backup(zip_path, upload_folder):
         'images_failed': 0,
     }
 
-    try:
-        with zipfile.ZipFile(zip_path, 'r') as zf:
-            # Читаем JSON
-            if 'backup.json' not in zf.namelist():
-                return False, t('backup.no_json'), stats
+    with tempfile.TemporaryDirectory(prefix='botyararp-restore-') as staging_folder:
+        try:
+            # Ограничиваем и сам архив: ZipFile читает центральный каталог
+            # целиком до того, как можно проверить число его записей.
+            if os.path.getsize(zip_path) > MAX_BACKUP_ARCHIVE_BYTES:
+                raise BackupArchiveError('archive file exceeds limit')
+            with zipfile.ZipFile(zip_path, 'r') as archive:
+                try:
+                    backup_info, image_infos = _validate_backup_members(archive)
+                except KeyError:
+                    return False, t('backup.no_json'), stats
 
-            json_str = zf.read('backup.json').decode('utf-8')
-            data = json.loads(json_str)
+                raw_json = _read_zip_member_limited(archive, backup_info, MAX_BACKUP_JSON_BYTES)
+                data = json.loads(raw_json.decode('utf-8'))
+                supported, version = _validate_backup_data(data)
+                if not supported:
+                    return False, t('backup.unsupported_version', version=version), stats
+                staged_images = _stage_and_validate_images(archive, image_infos, staging_folder)
+        except zipfile.BadZipFile:
+            db.session.rollback()
+            return False, t('backup.bad_zip'), stats
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            db.session.rollback()
+            return False, t('backup.json_error', error=exc), stats
+        except BackupArchiveError:
+            db.session.rollback()
+            return False, t('backup.archive_limits_exceeded'), stats
+        except Exception as exc:
+            db.session.rollback()
+            return False, t('backup.restore_error', error=exc), stats
 
-            if not isinstance(data, dict) or data.get('version') != 1:
-                version = data.get('version') if isinstance(data, dict) else None
-                return False, t('backup.unsupported_version', version=version), stats
+        # === Одна транзакция БД: до preflight выше ни одна запись не менялась ===
+        try:
+            available_avatar_names = set(staged_images)
+            for c_data in data.get('characters', []):
+                filename = c_data.get('avatar_filename')
+                path = avatar_path(upload_folder, filename)
+                if path and os.path.isfile(path):
+                    available_avatar_names.add(filename)
 
-            for section in ('users', 'characters', 'chats', 'messages', 'bans'):
-                value = data.get(section, [])
-                if not isinstance(value, list) or any(not isinstance(x, dict) for x in value):
-                    return False, t('backup.corrupted_section', section=section), stats
-
-            # === Одна транзакция на все данные (только flush до конца) ===
             restore_site_settings(data.get('site_settings', {}))
-
             user_map = restore_users(data.get('users', []), stats)
-            char_map = restore_characters(data.get('characters', []), user_map, stats)
+            char_map = restore_characters(
+                data.get('characters', []), user_map, stats,
+                available_avatar_names=available_avatar_names,
+            )
             chat_map = restore_chats(data.get('chats', []), user_map, char_map, stats)
             restore_messages(data.get('messages', []), chat_map, stats)
             restore_bans(data.get('bans', []), user_map, stats)
+            db.session.commit()
+        except Exception as exc:
+            db.session.rollback()
+            return False, t('backup.restore_error', error=exc), stats
 
-        db.session.commit()
-    except zipfile.BadZipFile:
-        db.session.rollback()
-        return False, t('backup.bad_zip'), stats
-    except json.JSONDecodeError as e:
-        db.session.rollback()
-        return False, t('backup.json_error', error=e), stats
-    except Exception as e:
-        db.session.rollback()
-        return False, t('backup.restore_error', error=e), stats
-
-    # === Картинки — только после успешного коммита БД ===
-    try:
-        os.makedirs(upload_folder, exist_ok=True)
-        with zipfile.ZipFile(zip_path, 'r') as zf:
-            for name in zf.namelist():
-                if name.startswith('uploads/') and not name.endswith('/'):
-                    # basename защищает от выхода за пределы uploads (zip-slip)
-                    filename = os.path.basename(name)
-                    if not filename:
-                        continue
-
-                    dest_path = os.path.join(upload_folder, filename)
-                    try:
-                        file_data = zf.read(name)
-
-                        if os.path.exists(dest_path):
-                            with open(dest_path, 'rb') as f:
-                                existing_data = f.read()
-                            if existing_data == file_data:
-                                stats['images_skipped'] += 1
-                                continue
-                            with open(dest_path, 'wb') as f:
-                                f.write(file_data)
-                            stats['images_updated'] += 1
-                        else:
-                            with open(dest_path, 'wb') as f:
-                                f.write(file_data)
-                            stats['images_added'] += 1
-                    except Exception:
-                        stats['images_failed'] += 1
-    except Exception as e:
-        return True, t('backup.images_error', error=e), stats
+        # === Файлы устанавливаются только после успешного commit БД ===
+        try:
+            os.makedirs(upload_folder, exist_ok=True)
+            for filename, staged_path in staged_images.items():
+                try:
+                    outcome = _install_staged_image(staged_path, upload_folder, filename)
+                    stats[f'images_{outcome}'] += 1
+                except Exception:
+                    stats['images_failed'] += 1
+        except Exception as exc:
+            return True, t('backup.images_error', error=exc), stats
 
     message = t('backup.restored')
     if stats['skipped_invalid']:
@@ -378,7 +566,7 @@ def restore_users(users_data, stats):
     return user_map
 
 
-def restore_characters(chars_data, user_map, stats):
+def restore_characters(chars_data, user_map, stats, available_avatar_names=None):
     """Сопоставление по (создатель, имя); возвращает карту id."""
     char_map = {}
     for c_data in chars_data:
@@ -388,9 +576,16 @@ def restore_characters(chars_data, user_map, stats):
             stats['skipped_invalid'] += 1
             continue
 
+        avatar_filename = c_data.get('avatar_filename', '') or ''
+        if not is_safe_avatar_filename(avatar_filename):
+            avatar_filename = None
+        elif available_avatar_names is not None and avatar_filename not in available_avatar_names:
+            avatar_filename = None
+
         existing = Character.query.filter_by(creator_id=creator_local, name=name).first()
         if existing:
-            existing.avatar_filename = c_data.get('avatar_filename', existing.avatar_filename)
+            if avatar_filename is not None:
+                existing.avatar_filename = avatar_filename
             existing.first_message = c_data.get('first_message', existing.first_message)
             existing.behavior = c_data.get('behavior', existing.behavior)
             existing.appearance = c_data.get('appearance', existing.appearance)
@@ -399,7 +594,7 @@ def restore_characters(chars_data, user_map, stats):
         else:
             char = Character(
                 name=name,
-                avatar_filename=c_data.get('avatar_filename', ''),
+                avatar_filename=avatar_filename or '',
                 first_message=c_data.get('first_message', ''),
                 behavior=c_data.get('behavior', ''),
                 appearance=c_data.get('appearance', ''),

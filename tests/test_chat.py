@@ -14,7 +14,9 @@ class ChatTests(unittest.TestCase):
     def setUp(self):
         self.tempdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.tempdir.cleanup)
-        with patch.object(Config, 'SQLALCHEMY_DATABASE_URI', 'sqlite:///' + self.tempdir.name + '/test.db'):
+        with patch.object(Config, 'SQLALCHEMY_DATABASE_URI', 'sqlite:///' + self.tempdir.name + '/test.db'), \
+             patch.object(Config, 'UPLOAD_FOLDER', self.tempdir.name + '/uploads'), \
+             patch.object(Config, 'LEGACY_UPLOAD_FOLDER', self.tempdir.name + '/legacy-static/uploads'):
             self.app = create_app()
         self.app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
         with self.app.app_context():
