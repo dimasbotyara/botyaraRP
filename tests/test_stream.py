@@ -43,10 +43,27 @@ class StreamPersistenceTests(AppTestCase):
         self.assertIn('generation_started task_ref=', logs)
         self.assertIn('queue_wait_ms=', logs)
         self.assertIn('generation_ms=', logs)
+        self.assertIn('generation_queue_snapshot phase=%s running=%d queued=%d', logs)
+        self.assertIn("'enqueued'", logs)
+        self.assertIn("'dequeued'", logs)
         self.assertIn("'completed'", logs)
         self.assertNotIn('Hello', logs)
         self.assertNotIn('PRIVATE_MODEL_REPLY', logs)
         self.assertIn('PRIVATE_MODEL_REPLY', response.get_data(as_text=True))
+
+    def test_snapshot_failure_does_not_break_generation(self):
+        def fake_stream(*args, **kwargs):
+            yield 'successful response'
+
+        with patch('routes.chat.stream_chat_completion', fake_stream), \
+             patch('services.chat_generation.generation_queue.snapshot', side_effect=RuntimeError('SECRET')), \
+             patch.object(self.app.logger, 'warning') as warning:
+            response = self.client.get(f'/chat/generate/{self.chat_id}', buffered=True)
+        events = sse_events(response)
+        self.assertTrue(any(event.get('done') for event in events))
+        self.assertTrue(any(event.get('chunk') == 'successful response' for event in events))
+        self.assertNotIn('SECRET', repr(warning.call_args_list))
+        self.assertEqual(warning.call_count, 2)
 
     def test_partial_response_saved_on_client_disconnect(self):
         def slow_stream(messages, model, cancel_flag=None, max_tokens=2048, **kwargs):

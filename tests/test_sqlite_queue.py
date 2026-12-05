@@ -21,6 +21,7 @@ class SqliteQueueTests(unittest.TestCase):
 
     def tearDown(self):
         for task in ('1_1_a', '1_1_b', '1_2_c', '2_1_d'):
+            self.b.dequeue(task)
             self.a.dequeue(task)
 
     def test_single_runner_across_processes(self):
@@ -88,10 +89,12 @@ class SqliteQueueTests(unittest.TestCase):
 
     def test_concurrent_enqueue_single_winner(self):
         results = []
+        queues = []
         barrier = threading.Barrier(4)
 
         def worker(i):
             queue = SqliteGenerationQueue(self.path)
+            queues.append((queue, f'1_1_{i}'))
             barrier.wait()
             ready, _ = queue.enqueue(f'1_1_{i}')
             results.append((f'1_1_{i}', ready.wait(2)))
@@ -101,10 +104,12 @@ class SqliteQueueTests(unittest.TestCase):
             t.start()
         for t in threads:
             t.join(5)
-        winners = [task for task, ready in results if ready]
-        self.assertEqual(len(winners), 1, f'ровно один исполнитель, получили {results}')
-        for i in range(4):
-            self.a.dequeue(f'1_1_{i}')
+        try:
+            winners = [task for task, ready in results if ready]
+            self.assertEqual(len(winners), 1, f'ровно один исполнитель, получили {results}')
+        finally:
+            for queue, task in queues:
+                queue.dequeue(task)
 
 
 if __name__ == '__main__':

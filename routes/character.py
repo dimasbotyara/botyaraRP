@@ -31,6 +31,7 @@ from services.character_card import (
     parse_character_card,
     transliterate_ascii,
 )
+from services.chat_history import _create_chat
 from services.jobs import JobCancelled, job_runner
 from services.log_service import log_activity
 from services.vision_service import generate_appearance_description
@@ -326,7 +327,6 @@ def import_card():
     redirect_url = url_for('chat.character_chats', character_id=character.id)
     chat = None
     if character.first_message:
-        from routes.chat import _create_chat
         chat = _create_chat(character)
         redirect_url = url_for('chat.character_chats', character_id=character.id, chat_id=chat.id)
     return jsonify({

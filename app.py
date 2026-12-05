@@ -12,6 +12,7 @@ from sqlalchemy import event, inspect, text
 
 from config import Config
 from models import SiteSettings, User, db
+from services.sqlite_diagnostics import lock_kind
 
 login_manager = LoginManager()
 login_manager.login_view = 'auth.login'
@@ -138,6 +139,14 @@ def _configure_sqlite(engine):
     """
     if engine.dialect.name != 'sqlite':
         return
+
+    @event.listens_for(engine, 'handle_error')
+    def _report_sqlite_lock(context):
+        # Не записываем SQL, параметры или текст исключения.
+        kind = lock_kind(context.original_exception)
+        if kind:
+            logging.getLogger('sqlite_diagnostics').warning(
+                'sqlite_lock_failure database=main kind=%s', kind)
 
     @event.listens_for(engine, 'connect')
     def _set_sqlite_pragmas(dbapi_conn, connection_record):

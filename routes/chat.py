@@ -1,11 +1,10 @@
 import json
-import time
 import uuid
 
 from flask import Blueprint, Response, current_app, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
-from i18n import LANGUAGES, TRANSLATIONS, get_locale, t
+from i18n import get_locale, t
 from models import (
     Character,
     Chat,
@@ -17,8 +16,18 @@ from models import (
     invalidate_token_usage,
 )
 from services.access import ban_guard, can_access_character
+from services.chat_access import ChatAccessError, _load_chat, _load_message
+from services.chat_generation import stream_body
+from services.chat_history import (
+    _active_variant_base,
+    _create_chat,
+    _exact_usage_from_last,
+    _resolve_variant_group,
+    _variant_group,
+    _variant_group_of_last,
+)
+from services.chat_history import _is_default_chat_title as _is_default_chat_title
 from services.llm_service import (
-    LLMError,
     active_variant_messages,
     build_messages,
     estimate_context_usage,
@@ -26,7 +35,6 @@ from services.llm_service import (
     generate_chat_title,
     stream_chat_completion,
 )
-from services.placeholders import apply_placeholders
 from services.queue_service import generation_queue
 from services.search import escape_like
 from services.timeutils import iso_utc, utcnow
@@ -36,164 +44,9 @@ chat_bp = Blueprint('chat', __name__, url_prefix='/chat')
 MAX_MESSAGE_LENGTH = 10000
 
 
-def _is_default_chat_title(title, chat_id):
-    return not title or any(
-        title == TRANSLATIONS[lang]['chat.default_title'].format(id=chat_id)
-        for lang in LANGUAGES
-    )
-
-
-class ChatAccessError(Exception):
-    """Отказ доступа к чату/сообщению — отдаётся как JSON."""
-
-    def __init__(self, message, code=403):
-        super().__init__(message)
-        self.message = message
-        self.code = code
-
-
 @chat_bp.errorhandler(ChatAccessError)
 def handle_chat_access_error(e):
     return jsonify({'error': e.message}), e.code
-
-
-def _load_chat(chat_id):
-    """Чат текущего пользователя + проверка приватности персонажа.
-
-    Приватность проверяется и для существующих чатов (аудит п. 3):
-    если персонаж стал приватным, чужие чаты с ним закрываются.
-    """
-    chat = Chat.query.filter_by(id=chat_id, user_id=current_user.id).first()
-    if not chat:
-        raise ChatAccessError(t('error.chat_not_found'), 404)
-    character = db.session.get(Character, chat.character_id)
-    if not character:
-        raise ChatAccessError(t('error.character_not_found'), 404)
-    if not can_access_character(character):
-        raise ChatAccessError(t('error.no_access_to_character'))
-    return chat
-
-
-def _load_message(message_id):
-    message = db.session.get(Message, message_id)
-    if not message:
-        raise ChatAccessError(t('error.message_not_found'), 404)
-    chat = db.session.get(Chat, message.chat_id)
-    if not chat:
-        raise ChatAccessError(t('error.chat_not_found'), 404)
-    if chat.user_id != current_user.id:
-        raise ChatAccessError(t('error.forbidden'))
-    character = db.session.get(Character, chat.character_id)
-    if character and not can_access_character(character):
-        raise ChatAccessError(t('error.no_access_to_character'))
-    return message, chat
-
-
-def _create_chat(character):
-    """Новый чат с приветствием. Номер берётся из уникального id чата
-    (аудит п. 17): count+1 мог повторяться после удаления."""
-    new_chat = Chat(
-        title='',
-        user_id=current_user.id,
-        character_id=character.id
-    )
-    db.session.add(new_chat)
-    db.session.flush()
-    new_chat.title = t('chat.default_title', id=new_chat.id)
-
-    if character.first_message:
-        # {{char}}/{{user}} подставляются один раз при создании чата:
-        # сохранённое приветствие читается как обычный текст.
-        user_name = current_user.get_display_name() if current_user.show_name_to_ai else ''
-        greeting = apply_placeholders(character.first_message, character.name, user_name)
-        db.session.add(Message(
-            chat_id=new_chat.id,
-            role='assistant',
-            content=greeting,
-            is_greeting=True,
-        ))
-
-    db.session.commit()
-    return new_chat
-
-
-def _resolve_variant_group(chat_id):
-    """Группа последнего ответа для свайпов вариантов (план, этап 5).
-
-    Возвращает словарь или None:
-    - base_id — id основного варианта (variant_of = NULL);
-    - message_id — id активного варианта (он и показан в истории);
-    - count — сколько всего вариантов у этого хода;
-    - index — 1-based позиция активного варианта.
-
-    Активный вариант — последний по (created_at, id): он показывается в
-    истории и уходит в контекст модели (см. active_variant_messages).
-    Свайпы доступны только у последнего сообщения чата и только когда
-    предыдущая реплика — игрок (иначе это приветствие).
-    """
-    messages = Message.query.filter_by(chat_id=chat_id).order_by(
-        Message.created_at.asc(), Message.id.asc()).all()
-    group = _variant_group_of_last(messages)
-    if group is None:
-        return None
-    base_id, variants = group
-    active = messages[-1]
-    active_index = next((i for i, m in enumerate(variants) if m.id == active.id), 0)
-    return {
-        'base_id': base_id,
-        'message_id': active.id,
-        'count': len(variants),
-        'index': active_index + 1,
-    }
-
-
-def _variant_group_of_last(messages):
-    """Группа вариантов последнего ответа или None.
-
-    ``messages`` — все сообщения чата по порядку (created_at, id).
-    Группа уместна, только если последнее сообщение — ответ бота, а
-    непосредственно перед группой вариантов (базой) идёт реплика игрока:
-    приветствие без реплик регенерировать/свайпать нельзя.
-    """
-    if not messages or messages[-1].role != 'assistant':
-        return None
-    last = messages[-1]
-    base_id = last.variant_of or last.id
-    group_ids = [m.id for m in messages if m.id == base_id or m.variant_of == base_id]
-    if not group_ids:
-        return None
-    first_index = next(i for i, m in enumerate(messages) if m.id == group_ids[0])
-    if first_index == 0 or messages[first_index - 1].role != 'user':
-        return None
-    # Позиции вариантов («◀ i/n ▶») стабильны и задаются порядком создания
-    # (id), а не временем переключения: активность хранится отдельно в
-    # created_at и не двигает нумерацию.
-    variants = sorted((m for m in messages if m.id in set(group_ids)), key=lambda m: m.id)
-    return base_id, variants
-
-
-def _active_variant_base(chat_id):
-    """id основного варианта последнего ответа или None (без свайпа).
-
-    Новый ответ модели получает и больший id, и более позднее created_at,
-    поэтому автоматически становится активным — ничего удалять или
-    сдвигать не нужно.
-    """
-    messages = Message.query.filter_by(chat_id=chat_id).order_by(
-        Message.created_at.asc(), Message.id.asc()).all()
-    group = _variant_group_of_last(messages)
-    return group[0] if group else None
-
-
-def _variant_group(message):
-    """(база ответа, все варианты группы по порядку) для сообщения бота."""
-    base_id = message.variant_of or message.id
-    variants = Message.query.filter_by(chat_id=message.chat_id).filter(
-        db.or_(Message.id == base_id, Message.variant_of == base_id)).all()
-    # Активный вариант — последний по (created_at, id), как в
-    # active_variant_messages и в шаблоне.
-    variants.sort(key=lambda m: m.id)
-    return base_id, variants
 
 
 @chat_bp.route('/message/<int:message_id>/variant', methods=['POST'])
@@ -246,27 +99,6 @@ def switch_variant(message_id):
         'created_at': iso_utc(target.created_at),
         'variant': {'base_id': base_id, 'count': len(variants), 'index': position},
     })
-
-
-def _exact_usage_from_last(chat):
-    """Токены последней генерации, если они ещё действительны (план, этап 5).
-
-    Точное значение = prompt+completion последнего ответа модели: столько
-    контекста занимает история целиком. Маркер действует, пока последнее
-    сообщение чата — этот ответ (после нового хода игрока точных данных
-    ещё нет, индикатор снова показывает оценку «≈»); правки и настройки,
-    влияющие на промпт, сбрасывают маркеры через invalidate_token_usage.
-    """
-    last = Message.query.filter_by(chat_id=chat.id).order_by(
-        Message.created_at.desc(), Message.id.desc()).first()
-    if (last is not None and last.role == 'assistant' and not last.is_cancelled
-            and last.prompt_tokens is not None and last.completion_tokens is not None):
-        return {
-            'prompt_tokens': last.prompt_tokens,
-            'completion_tokens': last.completion_tokens,
-            'used': last.prompt_tokens + last.completion_tokens,
-        }
-    return None
 
 
 @chat_bp.route('/context/<int:chat_id>')
@@ -517,221 +349,15 @@ def generate_stream(chat_id):
             # чтобы не держать SQLite-транзакцию открытой весь стрим.
             SiteSettings.get_settings()
             db.session.remove()
-            yield from _stream_body(app, task_id, llm_messages, rp_model,
+            yield from stream_body(app, task_id, llm_messages, rp_model,
                                     max_response_tokens, chat_id_val,
                                     user_id_val, chat_title, char_first_message,
                                     client_disconnected, token_limit_enabled,
                                     pending_user_tokens, prompt_lang,
-                                    temperature, top_p)
+                                    temperature, top_p,
+                                    stream_chat_completion=stream_chat_completion,
+                                    generate_chat_title=generate_chat_title)
 
-    def _stream_body(app, task_id, llm_messages, rp_model, max_response_tokens,
-                     chat_id_val, user_id_val, chat_title, char_first_message,
-                     client_disconnected=None, token_limit_enabled=False,
-                     pending_user_tokens=0, prompt_lang=None,
-                     temperature=0.8, top_p=None):
-        enqueued_at = time.monotonic()
-        # Внутренний queue key включает user/chat id для отмены по префиксу.
-        # В логах используем только случайный суффикс, без идентификаторов.
-        task_ref = task_id.rsplit('_', 1)[-1]
-        ready_event, cancel_flag = generation_queue.enqueue(task_id)
-        full_response = ''
-        # Фактические токены модели из usage потока (план, этап 5):
-        # заполняет stream_chat_completion, хранится на сообщении бота.
-        usage_sink = {}
-        saved = False
-        disconnected = False
-        completion = None
-        generation_started_at = None
-        llm_finished_at = None
-        outcome = 'unknown'
-        error_type = None
-        app.logger.info('generation_queued task_ref=%s position=%s',
-                        task_ref, generation_queue.get_position(task_id))
-
-        def is_disconnected():
-            try:
-                return client_disconnected is not None and client_disconnected()
-            except Exception:
-                return False
-
-        def persist(cancelled):
-            """Сохраняет ответ (в т.ч. частичный) ровно один раз.
-
-            Если последняя реплика — ответ бота на реплику игрока, новый
-            ответ становится ВАРИАНТОМ (свайп «◀ 2/3 ▶»): сам прежний
-            ответ остаётся в базе, а вариант хранит variant_of = base_id.
-            """
-            nonlocal saved
-            if saved or not full_response:
-                return None
-            variant_of = None
-            previous = Message.query.filter_by(chat_id=chat_id_val).order_by(
-                Message.created_at.asc(), Message.id.asc()).all()
-            group = _variant_group_of_last(previous)
-            if group is not None:
-                variant_of = group[0]
-            bot_msg = Message(
-                chat_id=chat_id_val,
-                role='assistant',
-                content=full_response,
-                is_cancelled=cancelled,
-                variant_of=variant_of,
-                # NULL, если сервер не прислал usage (обрыв, старый API):
-                # индикатор в этом случае остаётся на оценке «≈».
-                prompt_tokens=usage_sink.get('prompt_tokens'),
-                completion_tokens=usage_sink.get('completion_tokens'),
-            )
-            db.session.add(bot_msg)
-            chat_obj = db.session.get(Chat, chat_id_val)
-            if chat_obj:
-                chat_obj.updated_at = utcnow()
-            db.session.commit()
-            if token_limit_enabled:
-                user_obj = db.session.get(User, user_id_val)
-                if user_obj:
-                    user_obj.use_tokens(pending_user_tokens + estimate_tokens(full_response))
-            saved = True
-            return {'message_id': bot_msg.id, 'created_at': iso_utc(bot_msg.created_at)}
-
-        try:
-            position = generation_queue.get_position(task_id)
-            if position > 0:
-                yield f"data: {json.dumps({'queue_position': position}, ensure_ascii=False)}\n\n"
-
-            while not ready_event.is_set():
-                if cancel_flag.is_set():
-                    outcome = 'cancelled'
-                    yield f"data: {json.dumps({'cancelled': True}, ensure_ascii=False)}\n\n"
-                    return
-                if is_disconnected():
-                    outcome = 'disconnected'
-                    return
-                position = generation_queue.get_position(task_id)
-                if position > 0:
-                    yield f"data: {json.dumps({'queue_position': position}, ensure_ascii=False)}\n\n"
-                ready_event.wait(timeout=1)
-
-            if cancel_flag.is_set():
-                outcome = 'cancelled'
-                yield f"data: {json.dumps({'cancelled': True}, ensure_ascii=False)}\n\n"
-                return
-
-            generation_started_at = time.monotonic()
-            app.logger.info('generation_started task_ref=%s queue_wait_ms=%d',
-                            task_ref, round((generation_started_at - enqueued_at) * 1000))
-
-            # Новый вариант ответа должен стать «последним» в порядке
-            # (created_at, id): при совпадении времени решает более
-            # крупный id — новые сообщения получают id больше.
-            completion = stream_chat_completion(
-                llm_messages, rp_model, cancel_flag, max_tokens=max_response_tokens,
-                temperature=temperature, top_p=top_p, usage_sink=usage_sink)
-            try:
-                for chunk in completion:
-                    if cancel_flag.is_set():
-                        break
-                    if is_disconnected():
-                        # Клиент ушёл: останавливаем транспорт и сохраняем
-                        # то, что успело сгенерироваться, без маркера отмены.
-                        disconnected = True
-                        cancel_flag.set()
-                        break
-                    full_response += chunk
-                    yield f"data: {json.dumps({'chunk': chunk}, ensure_ascii=False)}\n\n"
-            finally:
-                completion.close()
-                llm_finished_at = time.monotonic()
-
-            if disconnected:
-                outcome = 'disconnected'
-                persist(True)
-                return
-
-            if cancel_flag.is_set():
-                outcome = 'cancelled'
-                marker = '\n\n' + t('chat.cancelled_markdown')
-                full_response += marker
-                yield f"data: {json.dumps({'chunk': marker}, ensure_ascii=False)}\n\n"
-
-            info = persist(cancel_flag.is_set())
-            if outcome == 'unknown':
-                outcome = 'cancelled' if cancel_flag.is_set() else 'completed'
-            if info:
-                # cancelled в done: клиент сразу показывает бейдж «прервано»,
-                # не дожидаясь перезагрузки страницы.
-                done_event = {'done': True, 'cancelled': cancel_flag.is_set(),
-                              'variant': _resolve_variant_group(chat_id_val),
-                              **info}
-                yield f"data: {json.dumps(done_event, ensure_ascii=False)}\n\n"
-
-                # Генерируем название чата если нужно
-                if not cancel_flag.is_set() and _is_default_chat_title(chat_title, chat_id_val):
-                    user_msg = Message.query.filter_by(
-                        chat_id=chat_id_val, role='user'
-                    ).order_by(Message.created_at.asc(), Message.id.asc()).first()
-
-                    bot_first = char_first_message or full_response[:200]
-
-                    if user_msg:
-                        try:
-                            title = generate_chat_title(
-                                user_msg.content[:200],
-                                bot_first[:200],
-                                rp_model,
-                                lang=prompt_lang,
-                            )
-                            if title:
-                                chat_obj2 = db.session.get(Chat, chat_id_val)
-                                if chat_obj2:
-                                    chat_obj2.title = title
-                                    db.session.commit()
-                                yield f"data: {json.dumps({'new_title': title}, ensure_ascii=False)}\n\n"
-                        except Exception as e:
-                            app.logger.warning(
-                                'chat_title_generation_failed task_ref=%s error_type=%s',
-                                task_ref, type(e).__name__,
-                            )
-
-        except LLMError as e:
-            outcome = 'llm_error'
-            error_type = type(e).__name__
-            # Структурированная ошибка (аудит п. 25): частичный настоящий
-            # ответ сохраняем, текст ошибки в историю не пишем.
-            persist(True)
-            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
-        except GeneratorExit:
-            outcome = 'disconnected'
-            # Клиент отключился (аудит п. 11): останавливаем транспорт и
-            # сохраняем то, что успело сгенерироваться.
-            cancel_flag.set()
-            persist(True)
-            raise
-        except Exception as e:
-            outcome = 'error'
-            error_type = type(e).__name__
-            app.logger.error('generation_failed task_ref=%s error_type=%s',
-                             task_ref, error_type)
-            persist(True)
-            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
-        finally:
-            elapsed_ms = round((time.monotonic() - enqueued_at) * 1000)
-            queue_wait_ms = (
-                round((generation_started_at - enqueued_at) * 1000)
-                if generation_started_at is not None else None
-            )
-            generation_ms = (
-                round(((llm_finished_at or time.monotonic()) - generation_started_at) * 1000)
-                if generation_started_at is not None else None
-            )
-            app.logger.info(
-                'generation_finished task_ref=%s outcome=%s queue_wait_ms=%s '
-                'generation_ms=%s elapsed_ms=%d error_type=%s '
-                'prompt_tokens=%s completion_tokens=%s',
-                task_ref, outcome, queue_wait_ms, generation_ms, elapsed_ms, error_type or '-',
-                usage_sink.get('prompt_tokens', '-'), usage_sink.get('completion_tokens', '-'),
-            )
-            generation_queue.dequeue(task_id)
-        yield "data: [DONE]\n\n"
 
     # Без hop-by-hop заголовка Connection: WSGI-серверы (waitress)
     # запрещают его приложению (PEP 3333).

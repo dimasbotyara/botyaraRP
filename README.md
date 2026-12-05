@@ -39,9 +39,11 @@ The language is resolved in this order:
 
 The detected language is deliberately **not** written to a cookie: until the user picks a language explicitly, changing the browser locale changes the interface too.
 
-Switch the language in the settings overlay (**⚙️ → Interface language**) or with the `?lang=en` / `?lang=ru` links on the sign-in page. Server-side messages (validation errors, flash messages, API errors) and JavaScript dialogs follow the same language. The dictionaries live in `i18n.py` (RU/EN keys are identical — a test enforces this); client-side strings arrive as `window.I18N` and are rendered by `t`/`tn` from `static/js/main.js`.
+Switch the language in the settings overlay (**⚙️ → Interface language**) or with the `?lang=en` / `?lang=ru` links on the sign-in page. Server-side messages (validation errors, flash messages, API errors) and JavaScript dialogs follow the same language. The dictionaries live in `translations/ru.py` and `translations/en.py` (RU/EN keys are identical — a test enforces this); client-side strings arrive as `window.I18N` and are rendered by `t`/`tn` from `static/js/main.js`.
 
-Want another language? Add a dictionary to `i18n.py`, register it in `LANGUAGES` and `LANGUAGE_CHOICES` — the rest (cookie, switch UI, admin labels, form labels) works automatically.
+Want another language? Add a dictionary under `translations/`, import and register it in `i18n.py` (`TRANSLATIONS`, `LANGUAGES` and `LANGUAGE_CHOICES`) — the rest (cookie, switch UI, admin labels, form labels) works automatically.
+
+Chat code is split by responsibility: `routes/chat.py` handles HTTP/SSE, while `services/chat_access.py`, `services/chat_history.py` and `services/chat_generation.py` handle access, history and model streaming. In the browser, `chat-api.js`, `chat-render.js` and `chat-generation.js` load before `chat.js`, which coordinates page actions.
 
 ## 🪟 Settings overlay
 
@@ -139,6 +141,7 @@ Styles are split by component (audit item 51): `static/css/tokens.css` (palette 
 - **Prefer a single process.** The generation queue is shared across processes via `instance/queue.db` (SQLite, audit item 21), so concurrency and cancellation work between workers on the same machine. The login rate limiter and background vision jobs still live in process memory, so scaling with `THREADS` is preferred over more workers.
 - `/healthz` returns `{"status": "ok"}` as a process liveness check; it does not probe dependencies.
 - `/readyz` checks the primary database and generation queue, reports component states, and returns HTTP 503 on failure. Probe LM Studio by setting `READINESS_CHECK_LM_STUDIO=true`; the probe uses the short `READINESS_LM_TIMEOUT` (1 second by default).
+- Queue occupancy and SQLite contention diagnostics are described in [docs/OPERATIONS.md](docs/OPERATIONS.md); they do not expose chat contents. For an isolated synthetic queue load check, run `python -m tools.queue_load` (no production database or model is used).
 - Generation diagnostics include an opaque `task_ref`, queue wait and total duration, outcome, and error type—never prompt, conversation, or user-setting content.
 - All state-changing requests (including JSON/fetch) require a CSRF token; the frontend sends it automatically via the `X-CSRFToken` header.
 - **IP bans affect everyone behind that IP** (shared NAT/proxy). Prefer username bans when possible. Banned users cannot create or modify characters, chats and messages.
@@ -149,6 +152,8 @@ Styles are split by component (audit item 51): `static/css/tokens.css` (palette 
 ## ✅ Tests
 
 Run backend regression tests with `python -m unittest discover -s tests -v`. They use temporary databases and a stubbed model, not a real LM Studio server. The markdown renderer's XSS tests run on Node (`node tests/test_markdown.js`) and are also invoked by the unittest suite when Node is available.
+
+CI reports backend line coverage and enforces an 85% line-coverage floor separately for `services/chat_access.py`, `services/chat_history.py`, `services/account_service.py` and `services/queue_service.py`. This is a baseline for critical access, history, account data and queue code, not a substitute for security or integration tests. To reproduce it locally, install `coverage==7.10.7`, then run `python -m coverage run -m unittest discover -s tests -v` and `python -m coverage report -m`. To check one floor locally, run `python -m coverage report -m --include=services/chat_access.py --fail-under=85`. Coverage measures the main Python test process, not subprocesses, JavaScript or E2E coverage.
 
 `tests/test_i18n.py` covers locale resolution (cookie → account → `Accept-Language`), RU/EN dictionary parity, plural forms and the settings overlay markup. `tests/test_stage5.py` covers the roadmap stages 2–5: localized system prompts, SQLite PRAGMAs and indexes, grouped counters, response variants, the context meter (exact vs estimated token counts), sampling settings, `{{char}}`/`{{user}}` placeholders, character-card import/export, static-asset cache-busting and extended backups.
 

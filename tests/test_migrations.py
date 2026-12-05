@@ -1,5 +1,6 @@
 """Миграции Alembic (аудит п. 47): свежая база, перевод старой базы
 под управление миграциями и соответствие схемы моделям."""
+import logging
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -28,6 +29,25 @@ class MigrationTests(AppTestCase):
             upgrade()
             upgrade()
             self.assertEqual(SiteSettings.query.count(), 1)
+
+    def test_upgrade_preserves_existing_logging_configuration(self):
+        from flask_migrate import upgrade
+        root = logging.getLogger()
+        queue_logger = logging.getLogger('services.queue_service')
+        handler = logging.NullHandler()
+        original_level, original_disabled = root.level, queue_logger.disabled
+        root.addHandler(handler)
+        root.setLevel(logging.INFO)
+        queue_logger.disabled = False
+        try:
+            with self.app.app_context():
+                upgrade()
+            self.assertIn(handler, root.handlers)
+            self.assertTrue(queue_logger.isEnabledFor(logging.INFO))
+        finally:
+            root.removeHandler(handler)
+            root.setLevel(original_level)
+            queue_logger.disabled = original_disabled
 
     def test_schema_matches_models(self):
         from alembic.autogenerate import compare_metadata
