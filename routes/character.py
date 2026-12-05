@@ -22,7 +22,7 @@ from PIL.PngImagePlugin import PngInfo
 
 from forms import CharacterForm
 from i18n import t
-from models import Character, SiteSettings, db
+from models import Character, SiteSettings, db, invalidate_token_usage
 from services.access import ban_guard, can_access_character
 from services.avatar_storage import avatar_path
 from services.character_card import (
@@ -236,11 +236,19 @@ def edit(character_id):
                 return render_template('character/create.html', form=form, character=character,
                                        settings=settings, editing=True), 400
 
+        # Имя/прямая речь/поведение/внешность входят в системный промпт:
+        # после их изменения токены последней генерации устаревают (план, этап 5).
+        old_prompt_fields = (character.name, character.first_message,
+                             character.behavior, character.appearance)
         character.name = form.name.data.strip()
         character.first_message = form.first_message.data.strip() if form.first_message.data else ''
         character.behavior = form.behavior.data.strip() if form.behavior.data else ''
         character.appearance = form.appearance.data.strip() if form.appearance.data else ''
         character.is_private = form.is_private.data
+
+        if (character.name, character.first_message,
+                character.behavior, character.appearance) != old_prompt_fields:
+            invalidate_token_usage(character_id=character.id)
 
         if new_avatar:
             delete_avatar(character.avatar_filename)
@@ -444,6 +452,9 @@ def generate_appearance(character_id):
             char = db.session.get(Character, character_id)
             if char:
                 char.appearance = result
+                # Внешность входит в системный промпт — маркеры
+                # точных токенов чатов этого персонажа устарели.
+                invalidate_token_usage(character_id=character_id)
                 db.session.commit()
             return {'appearance': result}
 

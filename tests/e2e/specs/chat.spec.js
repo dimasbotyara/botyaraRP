@@ -91,6 +91,10 @@ test('регенерация создаёт вариант и свайпы пе�
 test('индикатор контекста показывает занятые токены', async ({ page }) => {
   const meter = page.locator('#context-meter');
   await expect(meter).toBeVisible();
-  await expect(meter.locator('.context-meter-value')).toContainText(/\d+ \/ \d+/);
+  const value = meter.locator('.context-meter-value');
+  await expect(value).toContainText(/\d+ \/ \d+/);
+  // Предыдущая генерация дошла до конца и заглушка LM Studio прислала
+  // usage: показаны точные токены модели без знака оценки «≈».
+  await expect(value).not.toContainText('≈');
   await expect.poll(async () => meter.getAttribute('data-level')).toMatch(/ok|warn|danger/);
 });

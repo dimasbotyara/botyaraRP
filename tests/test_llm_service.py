@@ -181,5 +181,144 @@ class StreamTransportTests(AppTestCase):
         self.assertEqual(result, [])
 
 
+class StreamUsageTests(AppTestCase):
+    """Фактические токены модели из usage потока (план, этап 5)."""
+
+    def setUp(self):
+        super().setUp()
+        self.set_model()
+
+    def test_usage_sink_requested_and_filled(self):
+        captured = {}
+
+        class Resp:
+            status_code = 200
+            text = ''
+
+            def iter_lines(self):
+                return iter([
+                    b'data: {"choices":[{"delta":{"content":"Hi"}}]}',
+                    # Финальный чанк usage: choices пустой (формат OpenAI).
+                    b'data: {"choices":[],"usage":{"prompt_tokens":120,'
+                    b'"completion_tokens":9,"total_tokens":129}}',
+                    b'data: [DONE]',
+                ])
+
+            def close(self):
+                pass
+
+        def fake_post(url, json=None, **kwargs):
+            captured['payload'] = json
+            return Resp()
+
+        sink = {}
+        with self.app.app_context():
+            with patch('services.llm_service.requests.post', side_effect=fake_post):
+                chunks = list(stream_chat_completion(
+                    [{'role': 'user', 'content': 'hi'}], 'mock', usage_sink=sink))
+
+        self.assertEqual(chunks, ['Hi'], 'чанк с пустым choices не должен ронять поток')
+        self.assertEqual(captured['payload'].get('stream_options'), {'include_usage': True})
+        self.assertEqual(
+            sink,
+            {'prompt_tokens': 120, 'completion_tokens': 9, 'total_tokens': 129},
+        )
+
+    def test_stream_options_fallback_on_400(self):
+        """Сервер без stream_options: один повтор без параметра, генерация живёт."""
+        payloads = []
+
+        class Resp400:
+            status_code = 400
+            text = 'unknown field: stream_options'
+
+            def iter_lines(self):
+                return iter([])
+
+            def close(self):
+                pass
+
+        class Resp200:
+            status_code = 200
+            text = ''
+
+            def iter_lines(self):
+                return iter([b'data: [DONE]'])
+
+            def close(self):
+                pass
+
+        def fake_post(url, json=None, **kwargs):
+            # Копия: ретрай мутирует payload (pop stream_options).
+            payloads.append(dict(json))
+            return Resp400() if len(payloads) == 1 else Resp200()
+
+        sink = {}
+        with self.app.app_context():
+            with patch('services.llm_service.requests.post', side_effect=fake_post):
+                list(stream_chat_completion(
+                    [{'role': 'user', 'content': 'hi'}], 'mock', usage_sink=sink))
+
+        self.assertEqual(len(payloads), 2, '400 на stream_options должен давать ровно один повтор')
+        self.assertIn('stream_options', payloads[0])
+        self.assertNotIn('stream_options', payloads[1])
+        self.assertEqual(sink, {}, 'без usage в ответе sink остаётся пустым')
+
+    def test_usage_not_requested_without_sink(self):
+        captured = {}
+
+        class Resp:
+            status_code = 200
+            text = ''
+
+            def iter_lines(self):
+                return iter([b'data: [DONE]'])
+
+            def close(self):
+                pass
+
+        def fake_post(url, json=None, **kwargs):
+            captured['payload'] = json
+            return Resp()
+
+        with self.app.app_context():
+            with patch('services.llm_service.requests.post', side_effect=fake_post):
+                list(stream_chat_completion([{'role': 'user', 'content': 'hi'}], 'mock'))
+
+        self.assertNotIn('stream_options', captured['payload'])
+
+    def test_usage_against_real_fake_server(self):
+        """Сквозная проверка транспорта: реальный HTTP + заглушка LM Studio.
+
+        Заглушка отдаёт usage-чанк только если запрошен include_usage, —
+        значит sink заполняется именно благодаря stream_options.
+        """
+        from tests.fake_lm_studio import Handler, ThreadingHTTPServer
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with self.app.app_context():
+                settings = SiteSettings.get_settings()
+                settings.lm_studio_host = '127.0.0.1'
+                settings.lm_studio_port = port
+                db.session.commit()
+                SiteSettings.invalidate_cache()
+
+                sink = {}
+                chunks = list(stream_chat_completion(
+                    [{'role': 'user', 'content': 'hi'}], 'demo-model', usage_sink=sink))
+
+                self.assertTrue(chunks, 'заглушка должна отдать текст ответа')
+                self.assertIn('prompt_tokens', sink)
+                self.assertIn('completion_tokens', sink)
+                self.assertGreater(sink['completion_tokens'], 0)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 if __name__ == '__main__':
     unittest.main()

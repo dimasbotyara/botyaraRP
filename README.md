@@ -13,7 +13,7 @@ A web app for roleplaying with AI characters through a local LM Studio API. Crea
 ## ✨ Features
 
 - 🎭 **Characters** — avatars, first message, behavior prompt, appearance, private characters
-- 💬 **Chats** — streaming replies, generation queue, stop & regenerate, response variants (`◀ 1/3 ▶`), context-usage meter, message editing
+- 💬 **Chats** — streaming replies, generation queue, stop & regenerate, response variants (`◀ 1/3 ▶`), context-usage meter (exact model token counts after a completed generation, `≈` estimate otherwise), message editing
 - 🎴 **Character cards** — export to Tavern V2 JSON/PNG and import cards from other apps; `{{char}}`/`{{user}}` placeholders in prompts and greetings`
 - 👍 **Ratings** — likes and dislikes with a characters leaderboard
 - 🎨 **Customization** — 8 color themes (Catppuccin Mocha/Latte, Gruvbox Dark/Light, Dracula, Nord, Tokyo Night, Rosé Pine) and 14 adaptive accent colors
@@ -146,7 +146,7 @@ Styles are split by component (audit item 51): `static/css/tokens.css` (palette 
 
 Run backend regression tests with `python -m unittest discover -s tests -v`. They use temporary databases and a stubbed model, not a real LM Studio server. The markdown renderer's XSS tests run on Node (`node tests/test_markdown.js`) and are also invoked by the unittest suite when Node is available.
 
-`tests/test_i18n.py` covers locale resolution (cookie → account → `Accept-Language`), RU/EN dictionary parity, plural forms and the settings overlay markup. `tests/test_stage5.py` covers the roadmap stages 2–5: localized system prompts, SQLite PRAGMAs and indexes, grouped counters, response variants, the context meter, sampling settings, `{{char}}`/`{{user}}` placeholders, character-card import/export, static-asset cache-busting and extended backups.
+`tests/test_i18n.py` covers locale resolution (cookie → account → `Accept-Language`), RU/EN dictionary parity, plural forms and the settings overlay markup. `tests/test_stage5.py` covers the roadmap stages 2–5: localized system prompts, SQLite PRAGMAs and indexes, grouped counters, response variants, the context meter (exact vs estimated token counts), sampling settings, `{{char}}`/`{{user}}` placeholders, character-card import/export, static-asset cache-busting and extended backups.
 
 For a manual end-to-end check without a real model, start the stub `python tests/fake_lm_studio.py 12345` and point the admin settings at `127.0.0.1:12345`.
 

@@ -60,6 +60,22 @@ class Handler(BaseHTTPRequestHandler):
                 # 0.1с на кусок: ответ идёт ~2.5с — удобно проверять
                 # отмену генерации в e2e без гонок с завершением.
                 time.sleep(0.1)
+            # Финальный чанк usage (план, этап 5): приложение просит его
+            # stream_options.include_usage и показывает точные токены.
+            if (payload.get('stream_options') or {}).get('include_usage'):
+                prompt_chars = sum(
+                    len(str(m.get('content', ''))) for m in payload.get('messages', []))
+                usage_chunk = {
+                    'choices': [],
+                    'usage': {
+                        'prompt_tokens': max(1, prompt_chars // 4),
+                        'completion_tokens': max(1, len(REPLY) // 4),
+                        'total_tokens': max(1, prompt_chars // 4) + max(1, len(REPLY) // 4),
+                    },
+                }
+                self.wfile.write(
+                    f'data: {json.dumps(usage_chunk, ensure_ascii=False)}\n\n'.encode())
+                self.wfile.flush()
             self.wfile.write(b'data: [DONE]\n\n')
             self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):

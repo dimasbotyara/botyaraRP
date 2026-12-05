@@ -2,7 +2,7 @@ from flask import Blueprint, g, jsonify, redirect, request, url_for
 from flask_login import current_user, login_required
 
 from i18n import LANGUAGE_CHOICES, normalize_language, t
-from models import db
+from models import db, invalidate_token_usage
 
 settings_bp = Blueprint('settings', __name__, url_prefix='/settings')
 
@@ -171,6 +171,10 @@ def update():
     }
 
     if field in allowed_fields:
+        # Эти поля участвуют в системном промпте: сохранённые токены
+        # последней генерации становятся недействительными (план, этап 5).
+        if field in ('display_name', 'show_name_to_ai', 'personalization', 'language'):
+            invalidate_token_usage(user_id=current_user.id)
         result = allowed_fields[field](value)
         db.session.commit()
         if field == 'language' and result:

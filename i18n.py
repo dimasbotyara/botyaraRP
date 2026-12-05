@@ -215,6 +215,8 @@ RU = {
     'chat.context_label': 'Контекст',
     'chat.context_title': 'Примерная оценка окна контекста, занятого историей и системным промптом',
     'chat.context_value': '≈ {used} / {total}',
+    'chat.context_title_exact': 'Точные токены по данным модели: промпт {prompt} + ответ {completion}',
+    'chat.context_value_exact': '{used} / {total}',
     'chat.context_full': 'история скоро начнёт вытесняться',
 
     # --- Карточки персонажей (экспорт/импорт) ---
@@ -811,6 +813,8 @@ EN = {
     'chat.context_label': 'Context',
     'chat.context_title': 'Approximate context usage for the history and system prompt',
     'chat.context_value': '≈ {used} / {total}',
+    'chat.context_title_exact': 'Exact token counts reported by the model: prompt {prompt} + completion {completion}',
+    'chat.context_value_exact': '{used} / {total}',
     'chat.context_full': 'the history will start to be trimmed soon',
 
     # --- Character cards (export/import) ---

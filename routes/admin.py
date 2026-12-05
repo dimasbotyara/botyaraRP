@@ -9,7 +9,17 @@ from flask_login import current_user, login_required
 
 from forms import AdminSettingsForm
 from i18n import t
-from models import Ban, Character, Chat, Message, SiteSettings, User, character_stats_map, db
+from models import (
+    Ban,
+    Character,
+    Chat,
+    Message,
+    SiteSettings,
+    User,
+    character_stats_map,
+    db,
+    invalidate_token_usage,
+)
 from services.backup_service import create_backup, restore_backup
 from services.llm_service import get_available_models
 from services.log_service import log_activity
@@ -83,6 +93,10 @@ def settings():
     form.vision_model.choices = build_choices(site_settings.vision_model)
 
     if form.validate_on_submit():
+        # Глобальный промпт и модель меняют системную часть/токенизацию
+        # запроса — сохранённые токены последней генерации устаревают
+        # во всех чатах (план, этап 5).
+        old_prompt_signature = (site_settings.global_system_prompt, site_settings.rp_model)
         site_settings.site_name = form.site_name.data.strip()
         site_settings.lm_studio_host = form.lm_studio_host.data.strip()
         site_settings.lm_studio_port = form.lm_studio_port.data
@@ -100,6 +114,8 @@ def settings():
         if form.top_p.data is not None:
             site_settings.top_p = float(form.top_p.data)
 
+        if (site_settings.global_system_prompt, site_settings.rp_model) != old_prompt_signature:
+            invalidate_token_usage(everywhere=True)
         db.session.commit()
         SiteSettings.invalidate_cache()
         flash(t('flash.settings_saved'), 'success')

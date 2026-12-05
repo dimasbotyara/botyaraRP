@@ -317,7 +317,7 @@ def fix_role_alternation(history):
 
 
 def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048,
-                           temperature=0.8, top_p=None):
+                           temperature=0.8, top_p=None, usage_sink=None):
     """
     Потоковая генерация через LM Studio API.
 
@@ -330,6 +330,14 @@ def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048,
 
     temperature/top_p — параметры сэмплинга из настроек сайта (план,
     этап 5); top_p=None означает «отдать решение серверу LM Studio».
+
+    usage_sink (план, этап 5): если передан словарь, запрашивается usage
+    в потоке (stream_options.include_usage), и фактические
+    prompt/completion/total_tokens последнего чанка записываются в него —
+    индикатор контекста покажет точные значения вместо оценки «≈».
+    usage_sink=None — параметр usage не отправляется. Серверы, не знающие
+    stream_options, отвечают 400/422: запрос повторяется один раз без
+    него, генерация не ломается, токены остаются NULL.
     """
     base_url = get_lm_studio_base_url()
     connect_timeout, read_timeout = _timeouts()
@@ -343,6 +351,8 @@ def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048,
     }
     if top_p is not None:
         payload["top_p"] = top_p
+    if usage_sink is not None:
+        payload["stream_options"] = {"include_usage": True}
 
     response = None
     watcher_stop = threading.Event()
@@ -357,6 +367,21 @@ def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048,
             stream=True,
             timeout=(connect_timeout, read_timeout),
         )
+
+        if response.status_code in (400, 422) and 'stream_options' in payload:
+            # Несовместимый сервер отверг параметр usage-диагностики:
+            # один повтор без него, чтобы генерация не страдала.
+            try:
+                response.close()
+            except Exception:
+                pass
+            payload.pop('stream_options', None)
+            response = requests.post(
+                f"{base_url}/v1/chat/completions",
+                json=payload,
+                stream=True,
+                timeout=(connect_timeout, read_timeout),
+            )
 
         if response.status_code != 200:
             body = response.text[:300]
@@ -385,12 +410,20 @@ def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048,
                         break
                     try:
                         data = json.loads(data_str)
-                        delta = data.get('choices', [{}])[0].get('delta', {})
-                        content = delta.get('content', '')
-                        if content:
-                            yield content
                     except json.JSONDecodeError:
                         continue
+                    usage = data.get('usage')
+                    if usage_sink is not None and isinstance(usage, dict):
+                        for key in ('prompt_tokens', 'completion_tokens', 'total_tokens'):
+                            value = usage.get(key)
+                            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                                usage_sink[key] = value
+                    # Финальный чанк usage приходит с пустым choices — без дельты.
+                    choices = data.get('choices') or [{}]
+                    delta = (choices[0].get('delta') or {})
+                    content = delta.get('content', '')
+                    if content:
+                        yield content
 
     except requests.exceptions.ConnectionError:
         if not cancelled():
