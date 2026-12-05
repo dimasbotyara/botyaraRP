@@ -376,8 +376,8 @@ RU = {
     'admin.users.no_users': 'Пользователей пока нет',
     'admin.users.make_admin': 'Выдать админа',
     'admin.users.revoke_admin': 'Снять админа',
-    'admin.users.make_admin_aria': 'Выдать права администратора: {user}',
-    'admin.users.revoke_admin_aria': 'Снять права администратора: {user}',
+    'admin.users.make_admin_aria': 'Выдать админа: {user}',
+    'admin.users.revoke_admin_aria': 'Снять админа: {user}',
     'admin.users.admins_file_hint': ('👑 Администраторы управляются файлом admins.txt в корне проекта: '
                                     'впишите ники через пробел, запятую или с новой строки — изменения '
                                     'применяются на лету. Кнопки ниже тоже обновляют этот файл.'),

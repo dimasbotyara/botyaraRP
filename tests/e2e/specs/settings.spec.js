@@ -135,3 +135,30 @@ test('английский язык интерфейса после входа',
   await page.click('label.theme-option:has(input[name="language"][value="ru"])');
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
 });
+
+test('клавиатура остаётся в настройках, фокус возвращается к кнопке', async ({ page }) => {
+  await login(page);
+  const toggle = page.locator('#settings-toggle');
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  const panel = page.locator('#settings-panel');
+  await expect(panel).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  expect(await panel.evaluate(el => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Tab');
+  expect(await panel.evaluate(el => el.contains(document.activeElement))).toBe(true);
+  const selectedTheme = panel.locator('input[name="theme"]:checked');
+  await selectedTheme.focus();
+  await expect(selectedTheme).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('прямое открытие настроек синхронизирует состояние кнопки', async ({ page }) => {
+  await login(page);
+  await page.goto('/?panel=settings');
+  await expect(page.locator('#settings-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#settings-toggle')).toBeFocused();
+});

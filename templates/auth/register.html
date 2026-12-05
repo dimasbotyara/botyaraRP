@@ -5,7 +5,7 @@
 <div class="auth-container">
     <div class="auth-card">
         {# Переключатель языка доступен и до входа: выбор запоминается в cookie. #}
-        <div class="auth-language-switcher" role="radiogroup" aria-label="{{ t('auth.language_switch') }}">
+        <div class="auth-language-switcher" role="group" aria-label="{{ t('auth.language_switch') }}">
             {% for lang in language_choices %}
             <a href="{{ url_for(request.endpoint or 'auth.register', lang=lang.code, next=request.args.get('next')) }}" hreflang="{{ lang.code }}"
                class="auth-language-link {{ 'active' if locale == lang.code }}"
@@ -21,21 +21,25 @@
 
             <div class="form-group">
                 <label for="username"><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#atSign"></use></svg> {{ form.username.label.text }}</label>
-                {{ form.username(class="form-input", id="username", placeholder=t('auth.username_placeholder'), autocomplete="username") }}
-                {% for error in form.username.errors %}
-                    <span class="form-error">{{ error }}</span>
-                {% endfor %}
+                {{ form.username(class="form-input", id="username", placeholder=t('auth.username_placeholder'), autocomplete="username", aria_invalid="true" if form.username.errors else "false", aria_describedby="username-errors" if form.username.errors else none) }}
+                {% if form.username.errors %}
+                <div id="username-errors" class="form-error">
+                    {% for error in form.username.errors %}<div>{{ error }}</div>{% endfor %}
+                </div>
+                {% endif %}
             </div>
 
             <div class="form-group">
                 <label for="password"><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#lock"></use></svg> {{ form.password.label.text }}</label>
                 <div class="password-wrapper">
-                    {{ form.password(class="form-input", id="password", placeholder=t('auth.password_placeholder'), autocomplete="new-password") }}
+                    {{ form.password(class="form-input", id="password", placeholder=t('auth.password_placeholder'), autocomplete="new-password", aria_invalid="true" if form.password.errors else "false", aria_describedby="password-errors" if form.password.errors else none) }}
                     <button type="button" class="password-toggle" onclick="togglePassword('password', this)" aria-label="{{ t('auth.show_password') }}" aria-pressed="false"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#eye"></use></svg></button>
                 </div>
-                {% for error in form.password.errors %}
-                    <span class="form-error">{{ error }}</span>
-                {% endfor %}
+                {% if form.password.errors %}
+                <div id="password-errors" class="form-error">
+                    {% for error in form.password.errors %}<div>{{ error }}</div>{% endfor %}
+                </div>
+                {% endif %}
                 <p class="form-hint">{{ t('auth.password_hint') }}</p>
             </div>
 

@@ -24,6 +24,10 @@ A web app for roleplaying with AI characters through a local LM Studio API. Crea
 - 🔐 **Security** — CSRF everywhere, login rate limits, POST-only logout, IP/account bans
 - 📦 **Your data** — download your profile, characters and chats as a ZIP, or delete your account (see below)
 
+Accessibility checks and their scope: [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
+
+Dependency updates, scheduled security audits and response targets are described in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
+
 ## 🌐 Interface language
 
 The language is resolved in this order:

@@ -25,6 +25,7 @@
             window.location.href = '/settings/?panel=settings';
             return;
         }
+        if (isOpen()) return;
         lastFocused = document.activeElement;
         el.classList.add('open');
         el.dataset.open = 'true';
@@ -71,7 +72,29 @@
     });
 
     document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && isOpen()) {
+        if (!isOpen() || document.querySelector('dialog[open]')) return;
+        if (e.key === 'Tab') {
+            const panel = document.getElementById('settings-panel');
+            if (!panel) return;
+            const focusable = Array.from(panel.querySelectorAll(
+                'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            )).filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+            if (!focusable.length) { e.preventDefault(); panel.focus(); return; }
+            // Tab останавливается лишь на выбранной радиокнопке в группе.
+            const tabbable = focusable.filter(el => {
+                if (el.type !== 'radio' || !el.name) return true;
+                const group = focusable.filter(other => other.type === 'radio' && other.name === el.name && other.form === el.form);
+                return el === (group.find(other => other.checked) || group[0]);
+            });
+            const first = tabbable[0];
+            const last = tabbable[tabbable.length - 1];
+            if (e.shiftKey && (document.activeElement === first || document.activeElement === panel || !panel.contains(document.activeElement))) {
+                e.preventDefault(); last.focus();
+            } else if (!e.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) {
+                e.preventDefault(); first.focus();
+            }
+        }
+        if (e.key === 'Escape') {
             e.preventDefault();
             window.closeSettingsPanel();
         }
@@ -83,6 +106,8 @@
         const el = overlayEl();
         if (el && el.dataset.open === 'true') {
             document.body.classList.add('settings-open');
+            lastFocused = document.getElementById('settings-toggle');
+            if (lastFocused) lastFocused.setAttribute('aria-expanded', 'true');
             const panel = document.getElementById('settings-panel');
             if (panel) panel.focus({ preventScroll: true });
         }
