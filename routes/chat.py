@@ -5,7 +5,8 @@ from datetime import datetime
 from flask import Blueprint, Response, current_app, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
-from i18n import t
+from i18n import LANGUAGES, TRANSLATIONS, t
+from services.search import escape_like
 from models import Character, Chat, Message, SiteSettings, User, db
 from services.access import ban_guard, can_access_character
 from services.llm_service import LLMError, build_messages, estimate_tokens, generate_chat_title, stream_chat_completion
@@ -14,6 +15,13 @@ from services.queue_service import generation_queue
 chat_bp = Blueprint('chat', __name__, url_prefix='/chat')
 
 MAX_MESSAGE_LENGTH = 10000
+
+
+def _is_default_chat_title(title, chat_id):
+    return not title or any(
+        title == TRANSLATIONS[lang]['chat.default_title'].format(id=chat_id)
+        for lang in LANGUAGES
+    )
 
 
 class ChatAccessError(Exception):
@@ -385,8 +393,7 @@ def generate_stream(chat_id):
                 yield f"data: {json.dumps(done_event, ensure_ascii=False)}\n\n"
 
                 # Генерируем название чата если нужно
-                if not cancel_flag.is_set() and (
-                        not chat_title or chat_title.startswith(('Чат №', 'Chat #'))):
+                if not cancel_flag.is_set() and _is_default_chat_title(chat_title, chat_id_val):
                     user_msg = Message.query.filter_by(
                         chat_id=chat_id_val, role='user'
                     ).order_by(Message.created_at.asc(), Message.id.asc()).first()
@@ -578,7 +585,7 @@ def search_chats(character_id):
     )
 
     if query:
-        chats = chats.filter(Chat.title.ilike(f'%{query}%'))
+        chats = chats.filter(Chat.title.ilike(f'%{escape_like(query)}%', escape='\\'))
 
     chats = chats.order_by(Chat.updated_at.desc()).all()
 

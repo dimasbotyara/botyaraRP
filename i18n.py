@@ -479,6 +479,8 @@ RU = {
     'backup.restore_error': 'Ошибка восстановления: {error}',
     'backup.images_error': 'Данные восстановлены, но картинки не извлечены: {error}',
     'backup.restored': 'Бэкап успешно восстановлен',
+    'backup.skipped_invalid': '(пропущено записей с битыми ссылками: {count})',
+    'backup.images_failed': '(не извлечено картинок: {count})',
 
     # --- Формы (WTForms) ---
     'forms.username': 'Логин',
@@ -988,6 +990,8 @@ EN = {
     'backup.restore_error': 'Restore error: {error}',
     'backup.images_error': 'The data was restored, but the images were not extracted: {error}',
     'backup.restored': 'The backup has been restored successfully',
+    'backup.skipped_invalid': '(records with broken references skipped: {count})',
+    'backup.images_failed': '(images not extracted: {count})',
 
     # --- Forms (WTForms) ---
     'forms.username': 'Login',
