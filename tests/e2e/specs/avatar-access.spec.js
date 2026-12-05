@@ -28,7 +28,7 @@ test('приватный аватар доступен владельцу, но 
   // Демо-администратор видит тестовую приватную карточку и помогает получить
   // адрес маршрута; проверяемые запросы затем идут анонимно и от обычных аккаунтов.
   await login(page);
-  const privateAvatar = page.locator('.character-card img.character-avatar[alt="Секретная Алиса"]');
+  const privateAvatar = page.locator('.character-card img.character-avatar[alt="Приватный персонаж"]');
   await expect(privateAvatar).toBeVisible();
   const avatarUrl = await privateAvatar.getAttribute('src');
   expect(avatarUrl).toMatch(/^\/character\/avatar\/\d+$/);
@@ -39,6 +39,7 @@ test('приватный аватар доступен владельцу, но 
   await login(page, READER, READER_PASSWORD);
   expect((await page.request.get(avatarUrl)).status()).toBe(404);
 
+  await page.context().clearCookies();
   await login(page, OWNER, OWNER_PASSWORD);
   expectPng(await page.request.get(avatarUrl));
 });

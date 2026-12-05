@@ -49,7 +49,7 @@ def seed(app):
             is_private=False, avatar_filename='public-e2e.png', created_at=fixed,
         )
         private_hero = Character(
-            name='Секретная Алиса', creator_id=owner.id,
+            name='Приватный персонаж', creator_id=owner.id,
             behavior='Приватный тестовый персонаж.',
             is_private=True, avatar_filename='private-e2e.png', created_at=fixed,
         )
