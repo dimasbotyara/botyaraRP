@@ -634,3 +634,13 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
+
+/* Кнопка «Начать чат» в пустом состоянии (нет активного чата) */
+.chat-new-conversation {
+    display: flex;
+    justify-content: center;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--border-light);
+    background: var(--bg-base);
+    flex-shrink: 0;
+}

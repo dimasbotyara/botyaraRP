@@ -5,11 +5,14 @@ const { login } = require('../helpers');
 
 test('экспорт карточки в JSON', async ({ page }) => {
   await login(page);
+  // Кнопки экспорта есть и на странице редактирования, и на странице чата.
   await page.goto('/character/edit/1');
+  const link = page.locator('a[href^="/character/export/1"]').first();
+  await expect(link).toBeVisible();
   const downloadPromise = page.waitForEvent('download');
-  await page.locator('a[href="/character/export/1"]').click();
+  await link.click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toContain('.card.json');
+  expect(download.suggestedFilename()).toContain('card.json');
 });
 
 test('импорт карточки JSON создаёт персонажа', async ({ page }) => {
@@ -28,8 +31,9 @@ test('импорт карточки JSON создаёт персонажа', asy
     buffer: Buffer.from(JSON.stringify(card)),
   });
   await page.click('#card-import-btn');
-  await page.waitForURL(/\/chat\/character\/\d+/);
+  // Импорт сразу создаёт чат: редирект содержит chat_id.
+  await page.waitForURL(/\/chat\/character\/\d+.*chat_id=\d+/);
   await expect(page.locator('.chat-layout')).toHaveAttribute('data-character-name', 'Импортированный герой');
-  // Плейсхолдеры подставлены в приветствие при создании чата
+  // Плейсхолдеры подставлены в приветствие при создании чата.
   await expect(page.locator('#chat-messages .message-bot').first()).toContainText('Привет, demo!');
 });

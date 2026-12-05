@@ -154,6 +154,20 @@
             <span id="queue-text">{{ t('chat.queue') }}</span>
         </div>
 
+        {% if not active_chat %}
+        {# Пустое состояние: чата ещё нет, поэтому поля ввода и индикатора
+           контекста тоже нет — иначе пользователь «пишет в пустоту».
+           Кнопка создаёт чат (POST /chat/start) с приветствием. #}
+        <div class="chat-new-conversation">
+            <form method="POST" action="{{ url_for('chat.start_chat', character_id=character.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-primary" id="start-chat-btn">
+                    <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#plus"></use></svg>
+                    {{ t('chat.start') }}
+                </button>
+            </form>
+        </div>
+        {% endif %}
         {% if active_chat %}
         {# Индикатор заполнения контекста модели (план, этап 5): данные
            подгружает GET /chat/context/<id>, раз в минуту и после ответов. #}

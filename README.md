@@ -4,6 +4,8 @@
 
 # 🎭 botyaraRP
 
+[![Tests](https://github.com/dimasbotyara/botyaraRP/actions/workflows/tests.yml/badge.svg)](https://github.com/dimasbotyara/botyaraRP/actions/workflows/tests.yml) ![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white) ![Flask](https://img.shields.io/badge/flask-3.1-000000?logo=flask&logoColor=white) ![SQLite](https://img.shields.io/badge/sqlite-3-003B57?logo=sqlite&logoColor=white) ![Playwright](https://img.shields.io/badge/e2e-playwright-2EAD33?logo=playwright&logoColor=white) ![Themes](https://img.shields.io/badge/themes-8-cba6f7) ![i18n](https://img.shields.io/badge/i18n-ru%20%7C%20en-89b4fa)
+
 A web app for roleplaying with AI characters through a local LM Studio API. Create characters, run multiple chats, customize the interface, rate messages, and manage site settings.
 
 > 🌍 The interface is available in **Russian** and **English** with automatic detection from the browser locale. You can switch the language at any time in the settings overlay.

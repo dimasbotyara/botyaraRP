@@ -1,4 +1,4 @@
-"""Новый функционал по PLAN.md (этапы 2–5).
+"""Ролеплей-фичи и инфраструктурные улучшения после аудита.
 
 Покрыто: локализация системного промпта, UTC-хелпер, PRAGMA SQLite,
 групповые счётчики, варианты ответа (свайпы), контекст-индикатор,
@@ -430,7 +430,11 @@ class CharacterCardTests(AppTestCase):
     def test_export_json_card(self):
         response = self.client.get(f'/character/export/{self.cid}')
         self.assertEqual(response.status_code, 200)
-        self.assertIn('attachment', response.headers['Content-Disposition'])
+        disposition = response.headers['Content-Disposition']
+        self.assertIn('attachment', disposition)
+        # Кириллица в имени: ASCII-транслит + RFC 5987 filename*.
+        self.assertIn('Alisa.card.json', disposition)
+        self.assertIn("filename*=UTF-8''%D0%90%D0%BB%D0%B8%D1%81%D0%B0.card.json", disposition)
         card = json.loads(response.get_data(as_text=True))
         self.assertEqual(card['name'], 'Алиса')
         self.assertEqual(card['personality'], 'Ты {{char}}.')
@@ -458,6 +462,10 @@ class CharacterCardTests(AppTestCase):
             self.assertEqual(imported.name, 'Алиса')
             self.assertEqual(imported.behavior, 'Ты {{char}}.')
             self.assertEqual(imported.creator_id, self.uid)
+        # Импорт сразу начинает чат: приветствие видно, а не пустой экран.
+        self.assertIn('chat_id', data)
+        html = self.client.get(data['redirect']).get_data(as_text=True)
+        self.assertIn('Привет, alice!', html)
 
     def test_import_rejects_broken_files(self):
         response = self.client.post('/character/import', data={
@@ -483,6 +491,25 @@ class CharacterCardTests(AppTestCase):
         with self.app.app_context():
             greeting = Message.query.filter_by(chat_id=chat_id, is_greeting=True).one()
             self.assertEqual(greeting.content, 'Привет, alice!')
+
+
+class EmptyChatStateTests(AppTestCase):
+    def test_no_chat_shows_start_button_instead_of_input(self):
+        uid = self.make_user('alice')
+        cid = self.make_character(uid, first_message='Привет!')
+        html = self.client.get(f'/chat/character/{cid}')
+        # До входа — редирект; логинимся и проверяем страницу.
+        self.login('alice')
+        html = self.client.get(f'/chat/character/{cid}').get_data(as_text=True)
+        self.assertIn('id="start-chat-btn"', html)
+        self.assertNotIn('id="chat-input"', html)
+        self.assertNotIn('id="context-meter"', html)
+
+        response = self.client.post(f'/chat/start/{cid}')
+        self.assertEqual(response.status_code, 302)
+        chat_html = self.client.get(f'/chat/character/{cid}').get_data(as_text=True)
+        self.assertIn('id="chat-input"', chat_html)
+        self.assertNotIn('id="start-chat-btn"', chat_html)
 
 
 class StaticCacheBustingTests(AppTestCase):

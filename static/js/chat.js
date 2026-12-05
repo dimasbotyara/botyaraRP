@@ -687,18 +687,18 @@ function updateVariantSwitcher(messageId, variant) {
 
 async function switchVariant(messageId, direction) {
     if (!messageId || isGenerating || isSending) return;
-    var counter = document.querySelector(`[data-message-id="${messageId}"] .variant-counter`);
-    var current = parseInt((counter && counter.textContent || '1/1').split('/')[0], 10) || 0;
-    var targetIndex = current + (direction === 'prev' ? -1 : 1);
-    if (targetIndex < 1) return;
 
     // Сервер ожидает id сообщения-варианта; группа приходит из
     // GET /chat/messages (вариант = id базы или variant_of = базы).
+    // Текущую позицию берём из флага active, а не из подписи счётчика:
+    // подпись могла не успеть обновиться, а порядок задаётся по id.
+    variantGroupCache = null;
     var variants = await getVariantGroup(messageId);
+    var currentItem = variants.find(function (item) { return item.active; });
+    if (!currentItem) return;
+    var targetIndex = currentItem.index + (direction === 'prev' ? -1 : 1);
+    if (targetIndex < 1 || targetIndex > variants.length) return;
     var target = variants.find(function (item) { return item.index === targetIndex; });
-    if (!target) return;
-    var total = variants.length;
-    if (targetIndex > total) return;
     if (!target) return;
 
     fetch(`/chat/message/${target.message_id}/variant`, { method: 'POST' })
@@ -741,7 +741,11 @@ async function getVariantGroup(messageId) {
     var messages = variantGroupCache.messages.filter(function (m) {
         return m.id === base || m.variant_of === base;
     });
-    return messages.map(function (m, i) { return { message_id: m.id, index: i + 1 }; });
+    // Нумерация как на сервере — по id (он же «порядок в группе»), а не по
+    // created_at: переключение переносит время варианта в «сейчас», но
+    // позиции «◀ i/n ▶» должны оставаться стабильными.
+    messages.sort(function (a, b) { return a.id - b.id; });
+    return messages.map(function (m, i) { return { message_id: m.id, index: i + 1, active: m.active }; });
 }
 
 document.addEventListener('click', function (e) {

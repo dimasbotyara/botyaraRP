@@ -4,6 +4,8 @@
 
 # 🎭 botyaraRP
 
+[![Tests](https://github.com/dimasbotyara/botyaraRP/actions/workflows/tests.yml/badge.svg)](https://github.com/dimasbotyara/botyaraRP/actions/workflows/tests.yml) ![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white) ![Flask](https://img.shields.io/badge/flask-3.1-000000?logo=flask&logoColor=white) ![SQLite](https://img.shields.io/badge/sqlite-3-003B57?logo=sqlite&logoColor=white) ![Playwright](https://img.shields.io/badge/e2e-playwright-2EAD33?logo=playwright&logoColor=white) ![Themes](https://img.shields.io/badge/themes-8-cba6f7) ![i18n](https://img.shields.io/badge/i18n-ru%20%7C%20en-89b4fa)
+
 Веб-приложение для ролевых диалогов с персонажами через локальный API LM Studio. Можно создавать персонажей, вести несколько чатов, менять оформление, оценивать сообщения и управлять настройками сайта.
 
 > 🌍 Интерфейс на **русском** и **английском** языке с автоопределением по локали браузера. Язык можно сменить в любой момент в оверлее настроек.

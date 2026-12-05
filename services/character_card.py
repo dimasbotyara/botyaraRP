@@ -28,6 +28,35 @@ class CardError(ValueError):
     """Понятная ошибка чтения карточки — показывается пользователю."""
 
 
+_TRANSLIT = {
+    'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e',
+    'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
+    'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
+    'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'shch',
+    'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya',
+}
+
+
+def transliterate_ascii(name):
+    """ASCII-имя файла из произвольного: «Алиса» → «Alisa».
+
+    Нужно для заголовка Content-Disposition: по HTTP он latin-1, поэтому
+    имя в filename должно быть ASCII, а настоящее — в filename*.
+    """
+    out = []
+    for ch in name or '':
+        lower = ch.lower()
+        mapped = _TRANSLIT.get(lower)
+        if mapped is not None:
+            out.append(mapped.capitalize() if ch.isupper() and mapped else mapped)
+        elif ch.isascii() and (ch.isalnum() or ch in ' -_'):
+            out.append(ch)
+        elif ch.isspace():
+            out.append('_')
+    # Схлопываем подчёркивания и обрезаем.
+    return '_'.join(part for part in ''.join(out).split('_') if part).strip(' -')
+
+
 def export_character_card(character):
     """Карточка персонажа как dict (JSON-совместимый, Tavern V2)."""
     return {

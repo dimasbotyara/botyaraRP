@@ -78,12 +78,14 @@ test('регенерация создаёт вариант и свайпы пе�
   await expect(switcher).toBeVisible({ timeout: 10_000 });
   await expect(switcher.locator('.variant-counter')).toHaveText('2/2');
 
-  // Листаем на первый вариант — текст меняется, счётчик 1/2
+  // Листаем на первый вариант — счётчик 1/2 (ждём ответа сервера)
   await switcher.locator('[data-direction="prev"]').click();
-  await expect(switcher.locator('.variant-counter')).toHaveText('1/2');
+  await expect(switcher.locator('.variant-counter')).toHaveText('1/2', { timeout: 10_000 });
+  await expect(switcher.locator('[data-direction="prev"]')).toBeDisabled();
   // И обратно на второй
   await switcher.locator('[data-direction="next"]').click();
-  await expect(switcher.locator('.variant-counter')).toHaveText('2/2');
+  await expect(switcher.locator('.variant-counter')).toHaveText('2/2', { timeout: 10_000 });
+  await expect(switcher.locator('[data-direction="next"]')).toBeDisabled();
 });
 
 test('индикатор контекста показывает занятые токены', async ({ page }) => {

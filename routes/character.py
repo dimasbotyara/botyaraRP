@@ -2,6 +2,7 @@ import base64
 import io
 import os
 import uuid
+from urllib.parse import quote
 
 from flask import Blueprint, Response, current_app, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
@@ -12,7 +13,12 @@ from forms import CharacterForm
 from i18n import t
 from models import Character, SiteSettings, db
 from services.access import ban_guard
-from services.character_card import CardError, dump_character_card, parse_character_card
+from services.character_card import (
+    CardError,
+    dump_character_card,
+    parse_character_card,
+    transliterate_ascii,
+)
 from services.jobs import JobCancelled, job_runner
 from services.log_service import log_activity
 from services.vision_service import generate_appearance_description
@@ -203,6 +209,20 @@ def edit(character_id):
     return render_template('character/create.html', form=form, character=character, settings=settings, editing=True)
 
 
+def _attachment_header(name, suffix):
+    """Content-Disposition с безопасным именем файла.
+
+    HTTP-заголовки кодируются в latin-1, а имена персонажей бывают
+    кириллицей: ASCII-вариант идёт в filename, настоящее имя — в
+    RFC 5987 filename* (UTF-8 percent-encoded).
+    """
+    name = (name or '').strip() or 'character'
+    ascii_name = (transliterate_ascii(name) or 'character')[:80] + suffix
+    utf8_name = quote(name[:80] + suffix, safe='')
+    return ("attachment; filename=" + ascii_name
+            + "; filename*=UTF-8''" + utf8_name)
+
+
 @character_bp.route('/export/<int:character_id>')
 @login_required
 def export_card(character_id):
@@ -217,13 +237,11 @@ def export_card(character_id):
         return jsonify({'error': t('error.no_access_to_character')}), 403
 
     payload = dump_character_card(character)
-    safe_name = ''.join(ch for ch in character.name if ch.isalnum() or ch in ' -_') or 'character'
-    filename = f'{safe_name.strip() or "character"}.card.json'
     log_activity(t('log.card_exported', name=character.name), level='action', category='character')
     return Response(
         payload,
         mimetype='application/json',
-        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+        headers={'Content-Disposition': _attachment_header(character.name, '.card.json')},
     )
 
 
@@ -251,10 +269,20 @@ def import_card():
     db.session.add(character)
     db.session.commit()
     log_activity(t('log.card_imported', name=character.name), level='action', category='character')
+
+    # Сразу начинаем чат: пользователь попадает в него и видит приветствие
+    # с уже подставленными {{char}}/{{user}}, а не пустое состояние.
+    redirect_url = url_for('chat.character_chats', character_id=character.id)
+    chat = None
+    if character.first_message:
+        from routes.chat import _create_chat
+        chat = _create_chat(character)
+        redirect_url = url_for('chat.character_chats', character_id=character.id, chat_id=chat.id)
     return jsonify({
         'success': True,
         'character_id': character.id,
-        'redirect': url_for('chat.character_chats', character_id=character.id),
+        'chat_id': chat.id if chat else None,
+        'redirect': redirect_url,
     })
 
 
@@ -294,9 +322,8 @@ def export_card_png(character_id):
     info.add_text('chara', metadata)
     buf = io.BytesIO()
     image.save(buf, 'PNG', pnginfo=info)
-    safe_name = ''.join(ch for ch in character.name if ch.isalnum() or ch in ' -_').strip() or 'character'
     return Response(buf.getvalue(), mimetype='image/png', headers={
-        'Content-Disposition': f'attachment; filename="{safe_name}.png"',
+        'Content-Disposition': _attachment_header(character.name, '.png'),
     })
 
 
