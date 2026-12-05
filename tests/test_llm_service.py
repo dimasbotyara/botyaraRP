@@ -6,8 +6,27 @@ from unittest.mock import patch
 import requests
 
 from models import Character, Chat, Message, SiteSettings, User, db
-from services.llm_service import LLMError, build_messages, fix_role_alternation, stream_chat_completion
+from services.llm_service import (
+    LLMError,
+    build_messages,
+    estimate_tokens,
+    fix_role_alternation,
+    stream_chat_completion,
+)
 from tests.base import AppTestCase
+
+
+class TokenEstimateTests(unittest.TestCase):
+    def test_estimate_accounts_for_russian_and_english_text(self):
+        russian = 'я' * 1500
+        english = 'a' * 1500
+        self.assertEqual(estimate_tokens(russian), 1000)
+        self.assertEqual(estimate_tokens(english), 375)
+        self.assertGreater(estimate_tokens(russian), estimate_tokens(english))
+
+    def test_empty_and_mixed_text(self):
+        self.assertEqual(estimate_tokens(''), 0)
+        self.assertGreaterEqual(estimate_tokens('Привет, hello! 123'), 1)
 
 
 class FixRoleAlternationTests(unittest.TestCase):
@@ -71,14 +90,15 @@ class BuildMessagesTests(AppTestCase):
             s.max_response_tokens = 400
             s.global_system_prompt = ''
             db.session.commit()
-        # ~600 токенов истории при бюджете 1000-400-system: старые сообщения должны отсеяться
-        self.add_message(self.chat_id, 'user', 'x' * 800)   # ~400 токенов
-        self.add_message(self.chat_id, 'assistant', 'y' * 400)  # ~200
-        self.add_message(self.chat_id, 'user', 'z' * 100)   # ~50
+        # Кириллическая эвристика: история больше оставшегося бюджета,
+        # старое сообщение должно быть вытеснено, резерв ответа сохранён.
+        self.add_message(self.chat_id, 'user', 'я' * 800)  # ~534 токена
+        self.add_message(self.chat_id, 'assistant', 'я' * 400)  # ~267
+        self.add_message(self.chat_id, 'user', 'я' * 100)  # ~67
         messages, total = self._build()
         self.assertLessEqual(total, 1000 - 400)
-        self.assertEqual(messages[-1]['content'], 'z' * 100)
-        self.assertNotIn('x' * 800, [m['content'] for m in messages])
+        self.assertEqual(messages[-1]['content'], 'я' * 100)
+        self.assertNotIn('я' * 800, [m['content'] for m in messages])
 
     def test_oversized_system_prompt_raises_clear_error(self):
         with self.app.app_context():

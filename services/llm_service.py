@@ -1,4 +1,5 @@
 import json
+import math
 import threading
 
 import requests
@@ -49,14 +50,38 @@ def get_available_models():
 
 
 def estimate_tokens(text):
-    """
-    Примерная оценка количества токенов.
-    Для русского ~1.5 символа на токен, для английского ~4.
-    Среднее ~2.5 для смешанного.
+    """Консервативно оценить число токенов без привязки к токенизатору.
+
+    Для обычного текста эвристика учитывает частые различия между
+    письменностями: около 1.5 символа на токен для кириллицы, 4 для
+    латиницы и один символ для CJK. Цифры, пунктуация и пробелы вносят
+    небольшой резерв. Это по-прежнему оценка, а не точное значение API.
     """
     if not text:
         return 0
-    return max(1, len(text) // 2)
+
+    weighted_chars = 0.0
+    for char in text:
+        codepoint = ord(char)
+        if (0x0400 <= codepoint <= 0x052F or 0x2DE0 <= codepoint <= 0x2DFF
+                or 0xA640 <= codepoint <= 0xA69F):
+            weighted_chars += 2 / 3  # примерно 1.5 кириллического символа на токен
+        elif char.isascii() and char.isalpha():
+            weighted_chars += 1 / 4  # примерно 4 латинских символа на токен
+        elif char.isalpha() and (
+                0x4E00 <= codepoint <= 0x9FFF
+                or 0x3040 <= codepoint <= 0x30FF
+                or 0xAC00 <= codepoint <= 0xD7AF):
+            weighted_chars += 1
+        elif char.isalpha():
+            weighted_chars += 1 / 2
+        elif char.isspace():
+            weighted_chars += 1 / 4
+        elif char.isdigit():
+            weighted_chars += 1 / 2
+        else:
+            weighted_chars += 1 / 2
+    return max(1, math.ceil(weighted_chars))
 
 
 # Сколько токенов нужно на один ход игрока: с запасом на префикс чата,
