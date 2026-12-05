@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="{{ locale }}" data-theme="{{ current_user.theme if current_user.is_authenticated else 'dark' }}">
+<html lang="{{ locale }}" data-theme="{{ active_theme }}">
 <head>
     <meta charset="UTF-8">
     {# viewport-fit=cover — safe area на устройствах с чёлкой;
        interactive-widget=resizes-content — клавиатура на Android сжимает
        layout, а не перекрывает поле ввода (Chrome 108+, остальные игнорируют). #}
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-    <meta name="theme-color" content="{{ '#e6e9ef' if current_user.is_authenticated and current_user.theme == 'light' else '#181825' }}">
+    <meta name="theme-color" content="{{ active_theme_mantle }}">
     <meta name="application-name" content="{{ site_name }}">
     <meta name="apple-mobile-web-app-title" content="{{ site_name }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -24,8 +24,8 @@
     {% if current_user.is_authenticated %}
     <style>
         :root {
-            --accent: var(--ctp-{{ current_user.accent_color }});
-            --accent-rgb: var(--ctp-{{ current_user.accent_color }}-rgb);
+            --accent: var(--accent-{{ active_accent }});
+            --accent-rgb: var(--accent-{{ active_accent }}-rgb);
         }
     </style>
     {% endif %}

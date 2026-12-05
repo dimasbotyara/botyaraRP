@@ -33,19 +33,23 @@
             <!-- Тема -->
             <section class="settings-section">
                 <h3><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#moon"></use></svg> {{ t('settings.theme') }}</h3>
-                <div class="theme-switcher" role="radiogroup" aria-label="{{ t('settings.theme') }}">
+                <div class="theme-switcher theme-grid" role="radiogroup" aria-label="{{ t('settings.theme') }}">
+                    {% for theme in themes %}
                     <label class="theme-option">
-                        <input type="radio" name="theme" value="dark"
-                               {{ 'checked' if current_user.theme == 'dark' }}
-                               onchange="saveSetting('theme', 'dark')">
-                        <span class="theme-preview theme-dark-preview">{{ t('settings.theme_dark') }}</span>
+                        <input type="radio" name="theme" value="{{ theme.id }}"
+                               {{ 'checked' if active_theme == theme.id }}
+                               onchange="saveSetting('theme', '{{ theme.id }}')">
+                        <span class="theme-preview theme-card-preview"
+                              style="background: {{ theme.bg }}; color: {{ theme.fg }};">
+                            <span class="theme-card-label">{{ t(theme.key) }}</span>
+                            <span class="theme-card-dots" aria-hidden="true">
+                                {% for dot in theme.dots %}
+                                <span class="theme-card-dot" style="background: {{ dot }};"></span>
+                                {% endfor %}
+                            </span>
+                        </span>
                     </label>
-                    <label class="theme-option">
-                        <input type="radio" name="theme" value="light"
-                               {{ 'checked' if current_user.theme == 'light' }}
-                               onchange="saveSetting('theme', 'light')">
-                        <span class="theme-preview theme-light-preview">{{ t('settings.theme_light') }}</span>
-                    </label>
+                    {% endfor %}
                 </div>
             </section>
 
@@ -56,7 +60,7 @@
                     {% for color in accent_colors %}
                     <label class="color-option">
                         <input type="radio" name="accent_color" value="{{ color.id }}"
-                               {{ 'checked' if current_user.accent_color == color.id }}
+                               {{ 'checked' if active_accent == color.id }}
                                onchange="saveSetting('accent_color', '{{ color.id }}')">
                         <span class="color-swatch color-{{ color.id }}" title="{{ t(color.key) }}"></span>
                         <span class="color-name">{{ t(color.key) }}</span>

@@ -400,8 +400,8 @@
 }
 
 .msg-action-danger:hover {
-    background: rgba(var(--ctp-red-rgb), 0.15);
-    color: var(--ctp-red);
+    background: rgba(var(--status-danger-rgb), 0.15);
+    color: var(--status-danger);
 }
 
 .rating-buttons {
@@ -426,8 +426,8 @@
     font-weight: 600;
 }
 
-.rating-positive { color: var(--ctp-green); }
-.rating-negative { color: var(--ctp-red); }
+.rating-positive { color: var(--status-success); }
+.rating-negative { color: var(--status-danger); }
 .rating-neutral { color: var(--text-dim); }
 
 /* System message */
@@ -531,6 +531,6 @@
 }
 
 @keyframes stopPulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(var(--ctp-red-rgb), 0.4); }
-    50% { box-shadow: 0 0 0 8px rgba(var(--ctp-red-rgb), 0); }
+    0%, 100% { box-shadow: 0 0 0 0 rgba(var(--status-danger-rgb), 0.4); }
+    50% { box-shadow: 0 0 0 8px rgba(var(--status-danger-rgb), 0); }
 }

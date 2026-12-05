@@ -33,15 +33,15 @@
 }
 
 .toast-success {
-    border-left: 3px solid var(--ctp-green);
+    border-left: 3px solid var(--status-success);
 }
 
 .toast-error {
-    border-left: 3px solid var(--ctp-red);
+    border-left: 3px solid var(--status-danger);
 }
 
 .toast-info {
-    border-left: 3px solid var(--ctp-blue);
+    border-left: 3px solid var(--status-info);
 }
 
 .toast-icon {

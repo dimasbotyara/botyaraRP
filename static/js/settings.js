@@ -112,8 +112,8 @@ function saveSetting(field, value) {
                 syncThemeColor();
             }
             if (field === 'accent_color') {
-                document.documentElement.style.setProperty('--accent', 'var(--ctp-' + value + ')');
-                document.documentElement.style.setProperty('--accent-rgb', 'var(--ctp-' + value + '-rgb)');
+                document.documentElement.style.setProperty('--accent', 'var(--accent-' + value + ')');
+                document.documentElement.style.setProperty('--accent-rgb', 'var(--accent-' + value + '-rgb)');
             }
             if (field === 'language') {
                 // Язык меняет весь текст — перерисовываем страницу на

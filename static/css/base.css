@@ -260,19 +260,19 @@ h3 {
 }
 
 .flash-success {
-    background: rgba(var(--ctp-green-rgb), 0.12);
-    border-color: var(--ctp-green);
-    color: var(--ctp-green);
+    background: rgba(var(--status-success-rgb), 0.12);
+    border-color: var(--status-success);
+    color: var(--status-success);
 }
 
 .flash-error {
-    background: rgba(var(--ctp-red-rgb), 0.12);
-    border-color: var(--ctp-red);
-    color: var(--ctp-red);
+    background: rgba(var(--status-danger-rgb), 0.12);
+    border-color: var(--status-danger);
+    color: var(--status-danger);
 }
 
 .flash-info {
-    background: rgba(var(--ctp-blue-rgb), 0.12);
-    border-color: var(--ctp-blue);
-    color: var(--ctp-blue);
+    background: rgba(var(--status-info-rgb), 0.12);
+    border-color: var(--status-info);
+    color: var(--status-info);
 }

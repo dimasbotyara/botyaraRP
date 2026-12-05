@@ -45,23 +45,23 @@
 }
 
 .log-level-info {
-    background: rgba(var(--ctp-blue-rgb), 0.15);
-    color: var(--ctp-blue);
+    background: rgba(var(--status-info-rgb), 0.15);
+    color: var(--status-info);
 }
 
 .log-level-warn {
-    background: rgba(var(--ctp-yellow-rgb), 0.15);
-    color: var(--ctp-yellow);
+    background: rgba(var(--status-warning-rgb), 0.15);
+    color: var(--status-warning);
 }
 
 .log-level-error {
-    background: rgba(var(--ctp-red-rgb), 0.15);
-    color: var(--ctp-red);
+    background: rgba(var(--status-danger-rgb), 0.15);
+    color: var(--status-danger);
 }
 
 .log-level-action {
-    background: rgba(var(--ctp-green-rgb), 0.15);
-    color: var(--ctp-green);
+    background: rgba(var(--status-success-rgb), 0.15);
+    color: var(--status-success);
 }
 
 .log-message {

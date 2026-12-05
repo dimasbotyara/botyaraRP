@@ -19,6 +19,12 @@
     flex-wrap: wrap;
 }
 
+.theme-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+    gap: 0.6rem;
+}
+
 .theme-option {
     cursor: pointer;
 }
@@ -34,7 +40,7 @@
     border-radius: 10px;
     font-size: 0.9rem;
     font-weight: 500;
-    transition: all 0.2s;
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s, background-color 0.2s;
 }
 
 .theme-option input:checked + .theme-preview {
@@ -42,14 +48,42 @@
     background: rgba(var(--accent-rgb), 0.1);
 }
 
-.theme-dark-preview {
-    background: #1e1e2e;
-    color: #cdd6f4;
+.theme-card-preview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem;
+    padding: 0.65rem 0.85rem;
+    font-size: 0.85rem;
 }
 
-.theme-light-preview {
-    background: #eff1f5;
-    color: #4c4f69;
+.theme-card-preview:hover {
+    transform: translateY(-1px);
+}
+
+.theme-option input:checked + .theme-card-preview {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.28);
+}
+
+.theme-card-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.theme-card-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+}
+
+.theme-card-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18);
 }
 
 /* Color picker */
@@ -90,21 +124,21 @@
     text-transform: capitalize;
 }
 
-/* Swatch colors */
-.color-rosewater { background: var(--ctp-rosewater); }
-.color-flamingo { background: var(--ctp-flamingo); }
-.color-pink { background: var(--ctp-pink); }
-.color-mauve { background: var(--ctp-mauve); }
-.color-red { background: var(--ctp-red); }
-.color-maroon { background: var(--ctp-maroon); }
-.color-peach { background: var(--ctp-peach); }
-.color-yellow { background: var(--ctp-yellow); }
-.color-green { background: var(--ctp-green); }
-.color-teal { background: var(--ctp-teal); }
-.color-sky { background: var(--ctp-sky); }
-.color-sapphire { background: var(--ctp-sapphire); }
-.color-blue { background: var(--ctp-blue); }
-.color-lavender { background: var(--ctp-lavender); }
+/* Swatch colors (адаптируются под активную тему через --accent-*) */
+.color-rosewater { background: var(--accent-rosewater); }
+.color-flamingo { background: var(--accent-flamingo); }
+.color-pink { background: var(--accent-pink); }
+.color-mauve { background: var(--accent-mauve); }
+.color-red { background: var(--accent-red); }
+.color-maroon { background: var(--accent-maroon); }
+.color-peach { background: var(--accent-peach); }
+.color-yellow { background: var(--accent-yellow); }
+.color-green { background: var(--accent-green); }
+.color-teal { background: var(--accent-teal); }
+.color-sky { background: var(--accent-sky); }
+.color-sapphire { background: var(--accent-sapphire); }
+.color-blue { background: var(--accent-blue); }
+.color-lavender { background: var(--accent-lavender); }
 
 /* Account info */
 .account-info {
@@ -176,13 +210,9 @@
 }
 
 .settings-overlay.open .settings-backdrop {
-    background: rgba(0, 0, 0, 0.45);
+    background: var(--backdrop-open-bg);
     -webkit-backdrop-filter: blur(7px) saturate(0.9);
     backdrop-filter: blur(7px) saturate(0.9);
-}
-
-[data-theme="light"] .settings-overlay.open .settings-backdrop {
-    background: rgba(40, 44, 60, 0.22);
 }
 
 .settings-panel {

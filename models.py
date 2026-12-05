@@ -85,7 +85,7 @@ class User(UserMixin, db.Model):
     show_name_to_ai = db.Column(db.Boolean, default=True)
     personalization = db.Column(db.Text, default='')
     accent_color = db.Column(db.String(30), default='mauve')
-    theme = db.Column(db.String(10), default='dark')  # 'dark' или 'light'
+    theme = db.Column(db.String(40), default='dark')
     # Язык интерфейса: 'ru', 'en' или None — «не выбран явно». При None
     # язык определяется по cookie и Accept-Language браузера (i18n.get_locale).
     language = db.Column(db.String(5), nullable=True, default=None)

@@ -6,9 +6,94 @@ from models import db
 
 settings_bp = Blueprint('settings', __name__, url_prefix='/settings')
 
-# Идентификаторы акцентных цветов; подписи переводятся по ключам
-# color.<id> в момент рендера (i18n).
-CATPPUCCIN_ACCENT_COLORS = [
+DEFAULT_THEME = 'dark'
+DEFAULT_ACCENT_COLOR = 'mauve'
+
+# Реестр тем оформления. Идентификаторы 'dark' (Catppuccin Mocha) и
+# 'light' (Catppuccin Latte) сохранены для обратной совместимости с
+# существующими базами и бэкапами.
+THEMES = [
+    {
+        'id': 'dark',
+        'key': 'settings.theme_dark',
+        'scheme': 'dark',
+        'bg': '#1e1e2e',
+        'mantle': '#181825',
+        'fg': '#cdd6f4',
+        'dots': ('#cba6f7', '#89b4fa', '#a6e3a1'),
+    },
+    {
+        'id': 'light',
+        'key': 'settings.theme_light',
+        'scheme': 'light',
+        'bg': '#eff1f5',
+        'mantle': '#e6e9ef',
+        'fg': '#4c4f69',
+        'dots': ('#8839ef', '#1e66f5', '#40a02b'),
+    },
+    {
+        'id': 'gruvbox-dark',
+        'key': 'settings.theme_gruvbox_dark',
+        'scheme': 'dark',
+        'bg': '#282828',
+        'mantle': '#242424',
+        'fg': '#ebdbb2',
+        'dots': ('#fe8019', '#fabd2f', '#b8bb26'),
+    },
+    {
+        'id': 'gruvbox-light',
+        'key': 'settings.theme_gruvbox_light',
+        'scheme': 'light',
+        'bg': '#fbf1c7',
+        'mantle': '#f2e5bc',
+        'fg': '#3c3836',
+        'dots': ('#af3a03', '#b57614', '#79740e'),
+    },
+    {
+        'id': 'dracula',
+        'key': 'settings.theme_dracula',
+        'scheme': 'dark',
+        'bg': '#282a36',
+        'mantle': '#21222c',
+        'fg': '#f8f8f2',
+        'dots': ('#bd93f9', '#ff79c6', '#50fa7b'),
+    },
+    {
+        'id': 'nord',
+        'key': 'settings.theme_nord',
+        'scheme': 'dark',
+        'bg': '#2e3440',
+        'mantle': '#272c36',
+        'fg': '#eceff4',
+        'dots': ('#88c0d0', '#81a1c1', '#a3be8c'),
+    },
+    {
+        'id': 'tokyo-night',
+        'key': 'settings.theme_tokyo_night',
+        'scheme': 'dark',
+        'bg': '#1a1b26',
+        'mantle': '#16161e',
+        'fg': '#c0caf5',
+        'dots': ('#7aa2f7', '#bb9af7', '#73daca'),
+    },
+    {
+        'id': 'rose-pine',
+        'key': 'settings.theme_rose_pine',
+        'scheme': 'dark',
+        'bg': '#191724',
+        'mantle': '#1f1d2e',
+        'fg': '#e0def4',
+        'dots': ('#ebbcba', '#c4a7e7', '#f6c177'),
+    },
+]
+
+THEME_BY_ID = {item['id']: item for item in THEMES}
+ALLOWED_THEME_IDS = list(THEME_BY_ID.keys())
+
+# Идентификаторы акцентных слотов; подписи переводятся по ключам
+# color.<id> в момент рендера (i18n), а сами оттенки адаптируются
+# под выбранную тему в static/css/tokens.css.
+ACCENT_COLORS = [
     {'id': 'rosewater', 'key': 'color.rosewater'},
     {'id': 'flamingo', 'key': 'color.flamingo'},
     {'id': 'pink', 'key': 'color.pink'},
@@ -25,8 +110,25 @@ CATPPUCCIN_ACCENT_COLORS = [
     {'id': 'lavender', 'key': 'color.lavender'},
 ]
 
-ALLOWED_COLOR_IDS = [c['id'] for c in CATPPUCCIN_ACCENT_COLORS]
+# Алиас для обратной совместимости
+CATPPUCCIN_ACCENT_COLORS = ACCENT_COLORS
+
+ALLOWED_COLOR_IDS = [c['id'] for c in ACCENT_COLORS]
 ALLOWED_LANGUAGES = [c['code'] for c in LANGUAGE_CHOICES]
+
+
+def resolve_theme(value):
+    """Возвращает валидный id темы (с откатом на DEFAULT_THEME)."""
+    if value and str(value) in THEME_BY_ID:
+        return str(value)
+    return DEFAULT_THEME
+
+
+def resolve_accent(value):
+    """Возвращает валидный id акцентного цвета."""
+    if value and str(value) in ALLOWED_COLOR_IDS:
+        return str(value)
+    return DEFAULT_ACCENT_COLOR
 
 
 def _apply_language(value):
@@ -64,7 +166,7 @@ def update():
         'show_name_to_ai': lambda v: setattr(current_user, 'show_name_to_ai', bool(v)),
         'personalization': lambda v: setattr(current_user, 'personalization', str(v).strip()[:5000]),
         'accent_color': lambda v: setattr(current_user, 'accent_color', str(v)) if str(v) in ALLOWED_COLOR_IDS else None,
-        'theme': lambda v: setattr(current_user, 'theme', str(v)) if str(v) in ('dark', 'light') else None,
+        'theme': lambda v: setattr(current_user, 'theme', str(v)) if str(v) in ALLOWED_THEME_IDS else None,
         'language': _apply_language,
     }
 
