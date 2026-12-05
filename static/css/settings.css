@@ -342,3 +342,28 @@ button.nav-link {
     /* Как у ссылок навигации: a { color: var(--accent) } */
     color: var(--accent);
 }
+
+/* Опасная зона: удаление аккаунта (PLAN.md, пункт 4) */
+.settings-data-section .btn {
+    margin-top: 0.4rem;
+}
+
+.danger-zone {
+    margin-top: 1rem;
+    padding-top: 0.9rem;
+    border-top: 1px dashed var(--status-danger);
+}
+
+.danger-zone-title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.4rem;
+    font-size: 0.9rem;
+    color: var(--status-danger);
+}
+
+.danger-zone .form-group {
+    margin-top: 0.7rem;
+    margin-bottom: 0;
+}

@@ -223,6 +223,7 @@ def create_app():
         return db.session.get(User, int(user_id))
 
     # Регистрируем blueprints
+    from routes.account import account_bp
     from routes.admin import admin_bp
     from routes.auth import auth_bp
     from routes.character import character_bp
@@ -240,6 +241,7 @@ def create_app():
     app.register_blueprint(settings_bp)
     app.register_blueprint(leaderboard_bp)
     app.register_blueprint(profile_bp)
+    app.register_blueprint(account_bp)
 
     # Health-check для развёртывания (аудит п. 53)
     @app.route('/healthz')

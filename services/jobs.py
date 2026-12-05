@@ -99,6 +99,16 @@ class JobRunner:
                 return True
         return False
 
+    def cancel_user_jobs(self, user_id):
+        """Отменяет все запущенные задачи пользователя (например, перед удалением аккаунта)."""
+        cancelled = 0
+        with self._lock:
+            for job in self._jobs.values():
+                if job.status == 'running' and job.user_id == user_id:
+                    job.cancel_flag.set()
+                    cancelled += 1
+        return cancelled
+
 
 # Глобальный экземпляр (один процесс приложения)
 job_runner = JobRunner()

@@ -278,6 +278,20 @@ RU = {
     'settings.account_admin': '👑 Администратор',
     'settings.save_error': 'Не удалось сохранить настройки',
 
+    # Данные аккаунта: экспорт и удаление (PLAN.md, пункт 4)
+    'settings.data_title': 'Мои данные',
+    'settings.data_hint': 'Выгрузка профиля, собственных персонажей и чатов в переносимом формате JSON с аватарами. Пароль и служебные сведения в выгрузку не входят.',
+    'settings.data_export': 'Скачать мои данные (ZIP)',
+    'settings.delete_title': 'Удаление аккаунта',
+    'settings.delete_hint': 'Действие необратимо. Ваши чаты и сообщения будут удалены. Ваши персонажи без чужих чатов тоже удалятся. Персонажи, с которыми общаются другие пользователи, останутся у них и перейдут к служебной учётной записи, а чаты других людей сохранятся.',
+    'settings.delete_username_label': 'Введите ваш логин для подтверждения',
+    'settings.delete_password_label': 'Пароль',
+    'settings.delete_button': 'Удалить аккаунт',
+    'settings.delete_missing_fields': 'Введите логин и пароль',
+    'settings.delete_confirm_title': 'Удалить аккаунт?',
+    'settings.delete_confirm_message': 'Все ваши чаты и персонажи без чужих чатов будут удалены безвозвратно. Продолжить?',
+    'settings.delete_confirm_button': 'Удалить навсегда',
+
     # --- Названия акцентных цветов ---
     'color.rosewater': 'Розовая вода',
     'color.flamingo': 'Фламинго',
@@ -474,6 +488,10 @@ RU = {
     'error.message_too_long': 'Сообщение слишком длинное',
     'error.token_limit': 'Превышен лимит токенов в час. Подождите.',
     'error.account_banned': 'Ваш аккаунт заблокирован',
+    'error.account_delete_admin': 'Администратор не может удалить свой аккаунт здесь. Сначала снимите права администратора.',
+    'error.account_delete_rate_limited': 'Слишком много неудачных попыток. Повторите через {retry} сек.',
+    'error.account_delete_confirm_mismatch': 'Логин не совпадает с вашим аккаунтом',
+    'error.account_delete_wrong_password': 'Неверный пароль',
     'error.model_not_selected': 'Модель не выбрана. Обратитесь к администратору.',
     'error.prompt_too_long': ('Системный промпт не помещается в контекст модели: '
                               'промпт ~{system} токенов, контекст {context}, '
@@ -515,6 +533,7 @@ RU = {
     # --- Журнал активности (админский лог) ---
     'log.character_created': 'Создан персонаж: {name}',
     'log.character_deleted': 'Удалён персонаж: {name}',
+    'log.account_deleted': 'Аккаунт пользователя удалён по его запросу',
     'log.card_exported': 'Экспортирована карточка: {name}',
     'log.card_imported': 'Импортирована карточка: {name}',
     'vision.prompt': ('Опиши внешность персонажа на этом изображении на русском языке. '
@@ -852,6 +871,20 @@ EN = {
     'settings.account_admin': '👑 Administrator',
     'settings.save_error': 'Failed to save the settings',
 
+    # Account data: export and deletion (PLAN.md, item 4)
+    'settings.data_title': 'My data',
+    'settings.data_hint': 'Export your profile, your own characters and chats as portable JSON with avatars. Password and internal metadata are not included.',
+    'settings.data_export': 'Download my data (ZIP)',
+    'settings.delete_title': 'Delete account',
+    'settings.delete_hint': 'This cannot be undone. Your chats and messages will be deleted, and so will your characters that nobody else has chatted with. Characters that other users have chatted with stay available to them and move to a service account; other people\'s chats are kept.',
+    'settings.delete_username_label': 'Type your username to confirm',
+    'settings.delete_password_label': 'Password',
+    'settings.delete_button': 'Delete account',
+    'settings.delete_missing_fields': 'Enter your username and password',
+    'settings.delete_confirm_title': 'Delete account?',
+    'settings.delete_confirm_message': 'All your chats and characters that nobody else has chatted with will be deleted permanently. Continue?',
+    'settings.delete_confirm_button': 'Delete forever',
+
     # --- Accent color names ---
     'color.rosewater': 'Rosewater',
     'color.flamingo': 'Flamingo',
@@ -1045,6 +1078,10 @@ EN = {
     'error.message_too_long': 'The message is too long',
     'error.token_limit': 'Hourly token limit exceeded. Please wait.',
     'error.account_banned': 'Your account is banned',
+    'error.account_delete_admin': 'Administrators cannot delete their own account here. Remove the admin role first.',
+    'error.account_delete_rate_limited': 'Too many failed attempts. Try again in {retry} s.',
+    'error.account_delete_confirm_mismatch': 'The username does not match your account',
+    'error.account_delete_wrong_password': 'Wrong password',
     'error.model_not_selected': 'No model selected. Contact the administrator.',
     'error.prompt_too_long': ('The system prompt does not fit into the model context: '
                               'prompt ~{system} tokens, context {context}, response reserve '
@@ -1084,6 +1121,7 @@ EN = {
     # --- Activity log (admin journal) ---
     'log.character_created': 'Character created: {name}',
     'log.character_deleted': 'Character deleted: {name}',
+    'log.account_deleted': 'User account deleted at the user\'s request',
     'log.card_exported': 'Card exported: {name}',
     'log.card_imported': 'Card imported: {name}',
     'vision.prompt': ('Describe the appearance of the character in this image in English. '
