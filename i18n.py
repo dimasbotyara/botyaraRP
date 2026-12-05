@@ -213,8 +213,8 @@ RU = {
     'chat.variant_prev': 'Предыдущий вариант ответа',
     'chat.variant_next': 'Следующий вариант ответа',
     'chat.context_label': 'Контекст',
-    'chat.context_title': 'Сколько окна контекста модели уже занято историей и системным промптом',
-    'chat.context_value': '{used} / {total}',
+    'chat.context_title': 'Примерная оценка окна контекста, занятого историей и системным промптом',
+    'chat.context_value': '≈ {used} / {total}',
     'chat.context_full': 'история скоро начнёт вытесняться',
 
     # --- Карточки персонажей (экспорт/импорт) ---
@@ -790,8 +790,8 @@ EN = {
     'chat.variant_prev': 'Previous response variant',
     'chat.variant_next': 'Next response variant',
     'chat.context_label': 'Context',
-    'chat.context_title': 'How much of the model context is already used by the history and the system prompt',
-    'chat.context_value': '{used} / {total}',
+    'chat.context_title': 'Approximate context usage for the history and system prompt',
+    'chat.context_value': '≈ {used} / {total}',
     'chat.context_full': 'the history will start to be trimmed soon',
 
     # --- Character cards (export/import) ---
