@@ -62,6 +62,9 @@ test('регенерация создаёт вариант и свайпы пе�
   // у последнего ответа, стрелки «◀ i/n ▶» листают варианты.
   await page.fill('#chat-input', 'Какой вариант лучше?');
   await page.click('#send-btn');
+  // Дождаться старта: сразу после click POST ещё может не завершиться,
+  // а отсутствие stop-btn тогда относится к предыдущему состоянию.
+  await expect(page.locator('#send-btn')).toHaveClass(/stop-btn/, { timeout: 10_000 });
   await expect(page.locator('#send-btn')).not.toHaveClass(/stop-btn/, { timeout: 20_000 });
 
   const lastBot = page.locator('#chat-messages .message-bot').last();

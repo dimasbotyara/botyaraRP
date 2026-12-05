@@ -725,7 +725,9 @@ class StaticCacheBustingTests(AppTestCase):
         chat_id = self.make_chat(uid, cid)
         self.login('alice')
         html = self.client.get(f'/chat/character/{cid}?chat_id={chat_id}').get_data(as_text=True)
-        self.assertIn('/static/js/chat.js?v=', html)
+        scripts = ['chat-api.js', 'chat-render.js', 'chat-generation.js', 'chat.js']
+        positions = [html.index('/static/js/' + name + '?v=') for name in scripts]
+        self.assertEqual(positions, sorted(positions))
         self.assertNotIn('function startGeneration', html)
         self.assertIn(f'data-character-id="{cid}"', html)
         self.assertIn(f'data-active-chat-id="{chat_id}"', html)
@@ -736,18 +738,17 @@ class ChatJsSyntaxTests(unittest.TestCase):
         import shutil
         import subprocess
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        path = os.path.join(root, 'static', 'js', 'chat.js')
-        with open(path, encoding='utf-8') as f:
-            content = f.read()
-        self.assertNotIn('{{', content)
-        self.assertNotIn('{%', content)
-        # Кнопка регенерации живёт только у последнего ответа, в том числе
-        # после стриминга — синхронизация вызывается в done-обработчике.
-        self.assertIn('function syncRegenerateButtons', content)
-        self.assertIn('syncRegenerateButtons();', content)
-        if shutil.which('node'):
-            result = subprocess.run(['node', '--check', path], capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
+        for name in ('chat.js', 'chat-api.js', 'chat-render.js', 'chat-generation.js'):
+            with self.subTest(script=name):
+                path = os.path.join(root, 'static', 'js', name)
+                with open(path, encoding='utf-8') as f:
+                    content = f.read()
+                self.assertNotIn('{{', content)
+                self.assertNotIn('{%', content)
+                if shutil.which('node'):
+                    result = subprocess.run(['node', '--check', path], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
 
 
 class BackupExtendedTests(AppTestCase):

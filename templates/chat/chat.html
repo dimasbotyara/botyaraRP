@@ -9,8 +9,8 @@
 {% endblock %}
 
 {% block content %}
-{# Конфигурация чата — в data-атрибутах (план, этап 4): inline-скрипт
-   вынесен в static/js/chat.js и кэшируется браузером. #}
+{# Конфигурация чата — в data-атрибутах; скрипты чата загружаются
+   отдельными кэшируемыми файлами в конце шаблона. #}
 <div class="chat-layout"
      data-character-id="{{ character.id }}"
      data-active-chat-id="{{ active_chat.id if active_chat else '' }}"
@@ -193,5 +193,8 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ static_url('js/chat-api.js') }}"></script>
+<script src="{{ static_url('js/chat-render.js') }}"></script>
+<script src="{{ static_url('js/chat-generation.js') }}"></script>
 <script src="{{ static_url('js/chat.js') }}"></script>
 {% endblock %}

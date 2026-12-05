@@ -4,8 +4,10 @@
 настройки аккаунта, переключение языка, перевод ключевых страниц,
 корректность плюрализации и редирект /settings/ на оверлей.
 """
+import ast
 import re
 import unittest
+from pathlib import Path
 
 from flask import g
 
@@ -40,6 +42,27 @@ class LanguageHelpersTests(unittest.TestCase):
     def test_dictionaries_have_same_keys(self):
         from i18n import EN, RU
         self.assertEqual(set(RU), set(EN), 'Словари RU и EN разошлись по ключам')
+
+    def test_translation_registry_preserves_public_dictionaries(self):
+        from i18n import EN, LANGUAGES, RU, TRANSLATIONS
+        from translations.en import EN as EN_SOURCE
+        from translations.ru import RU as RU_SOURCE
+
+        self.assertEqual(set(LANGUAGES), set(TRANSLATIONS))
+        self.assertIs(RU, RU_SOURCE)
+        self.assertIs(EN, EN_SOURCE)
+        self.assertIs(TRANSLATIONS['ru'], RU_SOURCE)
+        self.assertIs(TRANSLATIONS['en'], EN_SOURCE)
+
+    def test_dictionaries_have_no_duplicate_keys(self):
+        # Python silently overwrites duplicate literals, so compare the source keys.
+        root = Path(__file__).resolve().parents[1]
+        for lang in ('ru', 'en'):
+            with self.subTest(lang=lang):
+                tree = ast.parse((root / 'translations' / f'{lang}.py').read_text(encoding='utf-8'))
+                assignment = next(node for node in tree.body if isinstance(node, ast.Assign))
+                keys = [ast.literal_eval(key) for key in assignment.value.keys]
+                self.assertEqual(len(keys), len(set(keys)), f'Duplicate translation keys in {lang}')
 
     def test_placeholders_resolve(self):
         self.assertEqual(t('chat.default_title', id=7), 'Чат №7')

@@ -6,6 +6,8 @@ import time
 from collections import OrderedDict
 from contextlib import contextmanager
 
+from services.sqlite_diagnostics import lock_kind
+
 logger = logging.getLogger(__name__)
 
 
@@ -97,6 +99,11 @@ class GenerationQueue:
         with self._lock:
             return len(self._queue)
 
+    def snapshot(self):
+        """Моментальный снимок очереди, без идентификаторов задач."""
+        with self._lock:
+            return {'running': int(self._current_task is not None), 'queued': len(self._queue)}
+
 
 class SqliteGenerationQueue:
     """Очередь генерации, общая для нескольких процессов (аудит п. 21).
@@ -113,6 +120,7 @@ class SqliteGenerationQueue:
 
     POLL_INTERVAL = 0.25
     STALE_AFTER = 10.0
+    LOCK_WAIT_LOG_SECONDS = 0.1
 
     def __init__(self, db_path):
         self.db_path = db_path
@@ -140,11 +148,24 @@ class SqliteGenerationQueue:
         try:
             yield conn
             conn.commit()
-        except Exception:
+        except Exception as exc:
+            kind = lock_kind(exc)
+            if kind:
+                logger.warning('sqlite_lock_failure database=queue kind=%s', kind)
             conn.rollback()
             raise
         finally:
             conn.close()
+
+    def _begin_immediate(self, conn):
+        # Это время захвата write-lock очереди, не время всей транзакции.
+        start = time.monotonic()
+        try:
+            conn.execute('BEGIN IMMEDIATE')
+        finally:
+            elapsed = time.monotonic() - start
+            if elapsed >= self.LOCK_WAIT_LOG_SECONDS:
+                logger.warning('sqlite_lock_wait database=queue wait_ms=%d', round(elapsed * 1000))
 
     def _promote(self, conn):
         """Продвигает следующую задачу, если нет живого исполнителя.
@@ -157,7 +178,7 @@ class SqliteGenerationQueue:
                 return None
             # Исполнитель умер — убираем зависшую задачу
             conn.execute('DELETE FROM generation_queue WHERE task_id=?', (running['task_id'],))
-            logger.warning('Очередь: убрана зависшая задача %s (протух heartbeat)', running['task_id'])
+            logger.warning('queue_stale_lease_removed reason=heartbeat_expired')
         next_task = conn.execute(
             "SELECT task_id FROM generation_queue WHERE status='queued' "
             "ORDER BY created_at, task_id LIMIT 1").fetchone()
@@ -174,7 +195,7 @@ class SqliteGenerationQueue:
         stop = threading.Event()
 
         with self._connect() as conn:
-            conn.execute('BEGIN IMMEDIATE')
+            self._begin_immediate(conn)
             now = time.time()
             conn.execute(
                 'INSERT OR REPLACE INTO generation_queue (task_id, status, cancel_requested, created_at, heartbeat) '
@@ -192,7 +213,7 @@ class SqliteGenerationQueue:
                     return
                 try:
                     with self._connect() as conn:
-                        conn.execute('BEGIN IMMEDIATE')
+                        self._begin_immediate(conn)
                         row = conn.execute(
                             'SELECT status, cancel_requested FROM generation_queue WHERE task_id=?',
                             (task_id,)).fetchone()
@@ -208,10 +229,10 @@ class SqliteGenerationQueue:
                         else:
                             # На случай смерти исполнителя продвигаем очередь сами
                             self._promote(conn)
-                except sqlite3.Error:
+                except sqlite3.Error as exc:
                     if stop.is_set():
                         return
-                    logger.exception('Очередь: ошибка опроса задачи %s', task_id)
+                    logger.error('queue_poll_failed error_type=%s', type(exc).__name__)
 
         threading.Thread(target=poll, daemon=True, name=f'queue-poll-{task_id[:16]}').start()
         return ready_event, cancel_flag
@@ -222,7 +243,7 @@ class SqliteGenerationQueue:
         if stop:
             stop.set()
         with self._connect() as conn:
-            conn.execute('BEGIN IMMEDIATE')
+            self._begin_immediate(conn)
             conn.execute('DELETE FROM generation_queue WHERE task_id=?', (task_id,))
             self._promote(conn)
 
@@ -266,6 +287,14 @@ class SqliteGenerationQueue:
         with self._connect() as conn:
             return conn.execute(
                 "SELECT COUNT(*) FROM generation_queue WHERE status='queued'").fetchone()[0]
+
+    def snapshot(self):
+        """Один SQL-снимок; running — занятые lease, не процессы модели."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(status='running'), 0), "
+                "COALESCE(SUM(status='queued'), 0) FROM generation_queue").fetchone()
+            return {'running': row[0], 'queued': row[1]}
 
 
 class _QueueProxy:
