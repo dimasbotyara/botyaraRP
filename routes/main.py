@@ -3,6 +3,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import or_
 
 from i18n import t
+from services.search import escape_like
 from models import Character, character_stats_map
 
 main_bp = Blueprint('main', __name__)
@@ -23,9 +24,9 @@ def _visible_characters_query(search_query):
     if search_query:
         query = query.filter(
             or_(
-                Character.name.ilike(f'%{search_query}%'),
-                Character.behavior.ilike(f'%{search_query}%'),
-                Character.appearance.ilike(f'%{search_query}%')
+                Character.name.ilike(f'%{escape_like(search_query)}%', escape='\\'),
+                Character.behavior.ilike(f'%{escape_like(search_query)}%', escape='\\'),
+                Character.appearance.ilike(f'%{escape_like(search_query)}%', escape='\\')
             )
         )
 

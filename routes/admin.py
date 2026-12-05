@@ -9,6 +9,7 @@ from flask_login import current_user, login_required
 
 from forms import AdminSettingsForm
 from i18n import t
+from services.search import escape_like
 from models import Ban, Character, Chat, Message, SiteSettings, User, character_stats_map, db
 from services.backup_service import create_backup, restore_backup
 from services.llm_service import get_available_models
@@ -309,7 +310,7 @@ def logs():
     if level:
         query = query.filter_by(level=level)
     if search:
-        query = query.filter(ActivityLog.message.ilike(f'%{search}%'))
+        query = query.filter(ActivityLog.message.ilike(f'%{escape_like(search)}%', escape='\\'))
 
     pagination = query.order_by(ActivityLog.created_at.desc()).paginate(
         page=page, per_page=50, error_out=False)

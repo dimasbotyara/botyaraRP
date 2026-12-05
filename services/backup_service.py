@@ -154,9 +154,9 @@ def restore_backup(zip_path, upload_folder):
 
     message = t('backup.restored')
     if stats['skipped_invalid']:
-        message += f' (пропущено записей с битыми ссылками: {stats["skipped_invalid"]})'
+        message += ' ' + t('backup.skipped_invalid', count=stats['skipped_invalid'])
     if stats['images_failed']:
-        message += f' (не извлечено картинок: {stats["images_failed"]})'
+        message += ' ' + t('backup.images_failed', count=stats['images_failed'])
     return True, message, stats
 
 
@@ -192,6 +192,7 @@ def export_users():
             'personalization': u.personalization,
             'accent_color': u.accent_color,
             'theme': u.theme,
+            'language': u.language,
             'token_limit_per_hour': u.token_limit_per_hour,
             'tokens_used_this_hour': u.tokens_used_this_hour,
             'token_usage_reset_at': u.token_usage_reset_at.isoformat() if u.token_usage_reset_at else None,
@@ -335,6 +336,7 @@ def restore_users(users_data, stats):
             existing.personalization = u_data.get('personalization', existing.personalization)
             existing.accent_color = u_data.get('accent_color', existing.accent_color)
             existing.theme = u_data.get('theme', existing.theme)
+            existing.language = u_data.get('language', existing.language)
             existing.token_limit_per_hour = u_data.get('token_limit_per_hour', existing.token_limit_per_hour)
             existing.is_admin = u_data.get('is_admin', existing.is_admin)
             user_map[u_data.get('id')] = existing.id
@@ -350,6 +352,7 @@ def restore_users(users_data, stats):
                 personalization=u_data.get('personalization', ''),
                 accent_color=u_data.get('accent_color', 'mauve'),
                 theme=u_data.get('theme', 'dark'),
+                language=u_data.get('language'),
                 token_limit_per_hour=u_data.get('token_limit_per_hour', 32000),
                 last_ip=u_data.get('last_ip', ''),
                 is_admin=u_data.get('is_admin', False),
