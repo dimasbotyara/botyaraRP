@@ -769,16 +769,24 @@ var contextMeter = document.getElementById('context-meter');
 
 function renderContextMeter(usage) {
     if (!contextMeter || !usage) return;
+    // exact — фактические токены последней генерации по данным модели
+    // (план, этап 5): без «≈» и с разбивкой в подсказке; иначе оценка.
+    var exact = usage.exact || null;
     var percent = Math.max(0, Math.min(100, usage.percent || 0));
     var fill = contextMeter.querySelector('.context-meter-fill');
     var value = contextMeter.querySelector('.context-meter-value');
     if (fill) fill.style.width = percent + '%';
     if (value) {
-        value.textContent = t('chat.context_value', { used: usage.used, total: usage.context_size });
+        value.textContent = exact
+            ? t('chat.context_value_exact', { used: exact.used, total: usage.context_size })
+            : t('chat.context_value', { used: usage.used, total: usage.context_size });
     }
     var level = percent >= 90 ? 'danger' : (percent >= 70 ? 'warn' : 'ok');
     contextMeter.dataset.level = level;
-    contextMeter.title = t('chat.context_title') + (level !== 'ok' ? ' — ' + t('chat.context_full') : '');
+    var title = exact
+        ? t('chat.context_title_exact', { prompt: exact.prompt_tokens, completion: exact.completion_tokens })
+        : t('chat.context_title');
+    contextMeter.title = title + (level !== 'ok' ? ' — ' + t('chat.context_full') : '');
 }
 
 function refreshContextMeter() {

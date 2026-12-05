@@ -344,6 +344,198 @@ class ContextMeterTests(AppTestCase):
         self.assertEqual(usage['history_tokens'], 0, 'история сверх бюджета не учитывается')
         self.assertGreater(usage['system_tokens'], usage['context_size'] - usage['max_response_tokens'])
 
+    def test_long_russian_history_costs_more_than_english(self):
+        """Та же длина текста: кириллица занимает больше токенов, чем латиница."""
+        self.add_message(self.chat_id, 'user', 'я' * 3000)
+        with self.app.app_context():
+            ru_used = estimate_context_usage(
+                db.session.get(Chat, self.chat_id),
+                db.session.get(Character, self.cid),
+                SiteSettings.get_settings())['history_tokens']
+            Message.query.filter_by(chat_id=self.chat_id).delete()
+            db.session.commit()
+        self.add_message(self.chat_id, 'user', 'a' * 3000)
+        with self.app.app_context():
+            en_used = estimate_context_usage(
+                db.session.get(Chat, self.chat_id),
+                db.session.get(Character, self.cid),
+                SiteSettings.get_settings())['history_tokens']
+        self.assertGreater(ru_used, en_used)
+        self.assertGreater(en_used, 0)
+
+
+class ExactUsageTests(AppTestCase):
+    """Фактические токены модели в индикаторе контекста (план, этап 5).
+
+    usage потока сохраняется на ответе бота; /chat/context отдаёт поле
+    exact, пока последнее сообщение — этот ответ. Правки и настройки,
+    меняющие промпт, сбрасывают маркеры через invalidate_token_usage.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.uid = self.make_user('alice')
+        self.cid = self.make_character(self.uid, first_message='Привет!')
+        self.chat_id = self.make_chat(self.uid, self.cid)
+        self.set_model()
+        self.login('alice')
+
+    def _generate(self, text='Ответ модели', prompt=400, completion=30):
+        """Генерация с фейковым потоком; prompt=None — сервер не прислал usage."""
+
+        def fake_stream(*args, **kwargs):
+            sink = kwargs.get('usage_sink')
+            if sink is not None and prompt is not None:
+                sink['prompt_tokens'] = prompt
+                sink['completion_tokens'] = completion
+                sink['total_tokens'] = prompt + completion
+            yield text
+
+        with patch('routes.chat.stream_chat_completion', fake_stream), \
+             patch('routes.chat.generate_chat_title', return_value=''):
+            return sse_events(self.client.get(f'/chat/generate/{self.chat_id}', buffered=True))
+
+    def _context(self):
+        return self.client.get(f'/chat/context/{self.chat_id}').get_json()
+
+    def _bot_message(self):
+        with self.app.app_context():
+            return Message.query.filter_by(
+                chat_id=self.chat_id, role='assistant').order_by(Message.id.desc()).first()
+
+    def test_generation_stores_usage_and_meter_shows_exact(self):
+        self.client.post(f'/chat/send/{self.chat_id}', json={'message': 'Расскажи'})
+        events = self._generate()
+        self.assertTrue([e for e in events if e.get('done')])
+
+        bot = self._bot_message()
+        self.assertEqual(bot.prompt_tokens, 400)
+        self.assertEqual(bot.completion_tokens, 30)
+
+        data = self._context()
+        self.assertIsNotNone(data['exact'])
+        self.assertEqual(data['exact']['prompt_tokens'], 400)
+        self.assertEqual(data['exact']['completion_tokens'], 30)
+        self.assertEqual(data['exact']['used'], 430)
+        # percent — от того значения, которое увидит игрок (точного).
+        self.assertEqual(data['percent'], round(100 * 430 / data['context_size'], 1))
+
+    def test_generation_without_usage_keeps_estimate(self):
+        self.client.post(f'/chat/send/{self.chat_id}', json={'message': 'Расскажи'})
+        self._generate(prompt=None)
+        bot = self._bot_message()
+        self.assertIsNone(bot.prompt_tokens)
+        data = self._context()
+        self.assertIsNone(data['exact'])
+        self.assertGreater(data['used'], 0)
+
+    def test_exact_requires_last_message_with_usage(self):
+        self.add_message(self.chat_id, 'user', 'вопрос')
+        self.add_message(self.chat_id, 'assistant', 'ответ',
+                         prompt_tokens=500, completion_tokens=40)
+        self.assertEqual(self._context()['exact']['used'], 540)
+
+        # Новая реплика игрока: точных данных о ней ещё нет.
+        self.add_message(self.chat_id, 'user', 'ещё вопрос')
+        self.assertIsNone(self._context()['exact'])
+
+        # Отменённая генерация не даёт точных токенов.
+        self.add_message(self.chat_id, 'assistant', 'частичный',
+                         is_cancelled=True, prompt_tokens=100, completion_tokens=5)
+        self.assertIsNone(self._context()['exact'])
+
+    def test_edit_message_clears_exact_markers(self):
+        message_id = self.add_message(self.chat_id, 'assistant', 'старый ответ',
+                                      prompt_tokens=500, completion_tokens=40)
+        self.assertEqual(self._context()['exact']['used'], 540)
+
+        response = self.client.post(f'/chat/message/{message_id}/edit',
+                                    json={'content': 'отредактированный ответ'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(self._context()['exact'])
+        self.assertIsNone(self._bot_message().prompt_tokens)
+
+    def test_character_edit_clears_exact_markers(self):
+        self.add_message(self.chat_id, 'assistant', 'ответ',
+                         prompt_tokens=500, completion_tokens=40)
+        response = self.client.post(f'/character/edit/{self.cid}', data={
+            'name': 'Hero',
+            'behavior': 'Теперь иначе себя ведёт',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertIsNone(self._context()['exact'])
+        self.assertIsNone(self._bot_message().prompt_tokens)
+
+    def test_user_settings_clear_exact_markers(self):
+        self.add_message(self.chat_id, 'assistant', 'ответ',
+                         prompt_tokens=500, completion_tokens=40)
+        response = self.client.post('/settings/update',
+                                    json={'field': 'personalization', 'value': 'Любит чай'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(self._context()['exact'])
+
+        # Смена темы к промпту не относится — маркеры живут (нужна новая генерация).
+        self.add_message(self.chat_id, 'assistant', 'ещё ответ',
+                         prompt_tokens=600, completion_tokens=50)
+        response = self.client.post('/settings/update',
+                                    json={'field': 'theme', 'value': 'light'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._context()['exact']['used'], 650)
+
+    def test_admin_global_prompt_change_clears_markers_everywhere(self):
+        self.add_message(self.chat_id, 'assistant', 'ответ',
+                         prompt_tokens=500, completion_tokens=40)
+        self.make_user('root', is_admin=True)
+        self.login('root')
+        with self.app.app_context():
+            current_prompt = SiteSettings.get_settings().global_system_prompt or ''
+
+        def post_settings(**overrides):
+            data = {
+                'site_name': 'Site', 'lm_studio_host': '127.0.0.1', 'lm_studio_port': '1234',
+                'rp_model': 'mock', 'vision_model': '', 'context_size': '8000',
+                'max_response_tokens': '2048', 'global_system_prompt': current_prompt,
+            }
+            data.update(overrides)
+            with patch('routes.admin.get_available_models', return_value=[]):
+                return self.client.post('/admin/settings', data=data)
+
+        # Не относящиеся к промпту настройки маркеры не трогают.
+        # /login при активной сессии — no-op, а _load_chat не даёт админу
+        # чужой чат: перед входом админа выходим из-под alice.
+        self.client.post('/auth/logout')
+        self.login('root')
+        self.assertEqual(post_settings(context_size='9000').status_code, 302)
+        with self.app.app_context():
+            self.assertEqual(SiteSettings.get_settings().context_size, 9000)
+        self.client.post('/auth/logout')
+        self.login('alice')
+        self.assertEqual(self._context()['exact']['used'], 540)
+
+        # Глобальный системный промпт — другой системный запрос.
+        self.client.post('/auth/logout')
+        self.login('root')
+        self.assertEqual(
+            post_settings(global_system_prompt='Совсем другой промпт').status_code, 302)
+        self.client.post('/auth/logout')
+        self.login('alice')
+        self.assertIsNone(self._context()['exact'])
+        self.assertIsNone(self._bot_message().prompt_tokens)
+
+    def test_switch_variant_uses_that_variant_own_usage(self):
+        self.client.post(f'/chat/send/{self.chat_id}', json={'message': 'Расскажи'})
+        self._generate(prompt=400, completion=30)  # вариант 1
+        self.client.post(f'/chat/regenerate/{self.chat_id}')
+        self._generate(prompt=410, completion=50)  # вариант 2
+        self.assertEqual(self._context()['exact']['used'], 460)
+
+        with self.app.app_context():
+            variant_ids = sorted(m.id for m in Message.query.filter_by(
+                chat_id=self.chat_id, role='assistant'))
+        self.assertEqual(len(variant_ids), 2)
+        self.client.post(f'/chat/message/{variant_ids[0]}/variant')
+        self.assertEqual(self._context()['exact']['used'], 430)
+
 
 class SamplingSettingsTests(AppTestCase):
     def setUp(self):

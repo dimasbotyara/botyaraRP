@@ -6,7 +6,16 @@ from flask import Blueprint, Response, current_app, jsonify, redirect, render_te
 from flask_login import current_user, login_required
 
 from i18n import LANGUAGES, TRANSLATIONS, get_locale, t
-from models import Character, Chat, Message, SiteSettings, User, chat_message_count_map, db
+from models import (
+    Character,
+    Chat,
+    Message,
+    SiteSettings,
+    User,
+    chat_message_count_map,
+    db,
+    invalidate_token_usage,
+)
 from services.access import ban_guard, can_access_character
 from services.llm_service import (
     LLMError,
@@ -239,6 +248,27 @@ def switch_variant(message_id):
     })
 
 
+def _exact_usage_from_last(chat):
+    """Токены последней генерации, если они ещё действительны (план, этап 5).
+
+    Точное значение = prompt+completion последнего ответа модели: столько
+    контекста занимает история целиком. Маркер действует, пока последнее
+    сообщение чата — этот ответ (после нового хода игрока точных данных
+    ещё нет, индикатор снова показывает оценку «≈»); правки и настройки,
+    влияющие на промпт, сбрасывают маркеры через invalidate_token_usage.
+    """
+    last = Message.query.filter_by(chat_id=chat.id).order_by(
+        Message.created_at.desc(), Message.id.desc()).first()
+    if (last is not None and last.role == 'assistant' and not last.is_cancelled
+            and last.prompt_tokens is not None and last.completion_tokens is not None):
+        return {
+            'prompt_tokens': last.prompt_tokens,
+            'completion_tokens': last.completion_tokens,
+            'used': last.prompt_tokens + last.completion_tokens,
+        }
+    return None
+
+
 @chat_bp.route('/context/<int:chat_id>')
 @login_required
 def context_usage(chat_id):
@@ -246,13 +276,17 @@ def context_usage(chat_id):
 
     Возвращает использованные/доступные токены с той же логикой оценки,
     что и build_messages: system-промпт + история без приветствия и
-    невыбранных вариантов.
+    невыбранных вариантов. Поле exact — фактические токены последней
+    генерации по данным модели (null, если их нет): percent считается
+    от того значения, которое увидит пользователь.
     """
     chat = _load_chat(chat_id)
     character = db.session.get(Character, chat.character_id)
     settings = SiteSettings.get_settings()
     usage = estimate_context_usage(chat, character, settings)
-    usage['percent'] = round(100 * usage['used'] / max(1, usage['context_size']), 1)
+    usage['exact'] = _exact_usage_from_last(chat)
+    display_used = usage['exact']['used'] if usage['exact'] else usage['used']
+    usage['percent'] = round(100 * display_used / max(1, usage['context_size']), 1)
     return jsonify(usage)
 
 
@@ -501,6 +535,9 @@ def generate_stream(chat_id):
         task_ref = task_id.rsplit('_', 1)[-1]
         ready_event, cancel_flag = generation_queue.enqueue(task_id)
         full_response = ''
+        # Фактические токены модели из usage потока (план, этап 5):
+        # заполняет stream_chat_completion, хранится на сообщении бота.
+        usage_sink = {}
         saved = False
         disconnected = False
         completion = None
@@ -539,6 +576,10 @@ def generate_stream(chat_id):
                 content=full_response,
                 is_cancelled=cancelled,
                 variant_of=variant_of,
+                # NULL, если сервер не прислал usage (обрыв, старый API):
+                # индикатор в этом случае остаётся на оценке «≈».
+                prompt_tokens=usage_sink.get('prompt_tokens'),
+                completion_tokens=usage_sink.get('completion_tokens'),
             )
             db.session.add(bot_msg)
             chat_obj = db.session.get(Chat, chat_id_val)
@@ -584,7 +625,7 @@ def generate_stream(chat_id):
             # крупный id — новые сообщения получают id больше.
             completion = stream_chat_completion(
                 llm_messages, rp_model, cancel_flag, max_tokens=max_response_tokens,
-                temperature=temperature, top_p=top_p)
+                temperature=temperature, top_p=top_p, usage_sink=usage_sink)
             try:
                 for chunk in completion:
                     if cancel_flag.is_set():
@@ -684,8 +725,10 @@ def generate_stream(chat_id):
             )
             app.logger.info(
                 'generation_finished task_ref=%s outcome=%s queue_wait_ms=%s '
-                'generation_ms=%s elapsed_ms=%d error_type=%s',
+                'generation_ms=%s elapsed_ms=%d error_type=%s '
+                'prompt_tokens=%s completion_tokens=%s',
                 task_ref, outcome, queue_wait_ms, generation_ms, elapsed_ms, error_type or '-',
+                usage_sink.get('prompt_tokens', '-'), usage_sink.get('completion_tokens', '-'),
             )
             generation_queue.dequeue(task_id)
         yield "data: [DONE]\n\n"
@@ -753,6 +796,9 @@ def edit_message(message_id):
 
     chat.updated_at = utcnow()
     message.content = new_content
+    # Содержимое истории изменилось — токены последней генерации
+    # больше не описывают текущий промпт (план, этап 5).
+    invalidate_token_usage(chat_id=chat.id)
     db.session.commit()
 
     needs_regeneration = (message.role == 'user')
@@ -773,6 +819,8 @@ def delete_message(message_id):
 
     db.session.delete(message)
     chat.updated_at = utcnow()
+    # История изменилась — маркеры точных токенов устарели (план, этап 5).
+    invalidate_token_usage(chat_id=chat.id)
     db.session.commit()
 
     return jsonify({'success': True})

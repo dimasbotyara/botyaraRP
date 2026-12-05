@@ -4,7 +4,7 @@ from datetime import timedelta
 from flask import current_app, g, has_app_context
 from flask_login import UserMixin
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func
+from sqlalchemy import func, select
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from i18n import t
@@ -293,6 +293,37 @@ class Message(db.Model):
     # выбранный вариант.
     variant_of = db.Column(db.Integer, db.ForeignKey('messages.id'), nullable=True, index=True)
     created_at = db.Column(db.DateTime, default=utcnow)
+    # Фактическое использование токенов по данным модели (план, этап 5):
+    # заполняется, когда API прислал usage в потоке. NULL — значения нет
+    # (старые данные, обрыв генерации, сервер без usage): индикатор контекста
+    # в этом случае показывает приблизительную оценку с символом «≈».
+    prompt_tokens = db.Column(db.Integer, nullable=True)
+    completion_tokens = db.Column(db.Integer, nullable=True)
+
+
+def invalidate_token_usage(*, chat_id=None, character_id=None, user_id=None, everywhere=False):
+    """Сбрасывает сохранённые токены модели после изменений промпта (план, этап 5).
+
+    prompt/completion_tokens сообщены моделью для конкретного состояния промпта:
+    правка сообщений, персонажа или настроек делает их устаревшими, и индикатор
+    возвращается к оценке «≈» до следующей генерации. Фактическая экономия
+    (use_tokens) при этом не затрагивается — считаются только маркеры точности.
+
+    Вызывать перед db.session.commit() вызывающего маршрута.
+    """
+    query = Message.query
+    if chat_id is not None:
+        query = query.filter(Message.chat_id == chat_id)
+    elif character_id is not None:
+        query = query.filter(Message.chat_id.in_(
+            select(Chat.id).where(Chat.character_id == character_id)))
+    elif user_id is not None:
+        query = query.filter(Message.chat_id.in_(
+            select(Chat.id).where(Chat.user_id == user_id)))
+    elif not everywhere:
+        return
+    query.update({'prompt_tokens': None, 'completion_tokens': None},
+                 synchronize_session=False)
 
 
 def character_stats_map(character_ids):
