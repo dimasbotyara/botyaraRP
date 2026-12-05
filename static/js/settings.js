@@ -132,3 +132,56 @@ function debounceSave(field, value) {
     if (saveTimeouts[field]) clearTimeout(saveTimeouts[field]);
     saveTimeouts[field] = setTimeout(function() { saveSetting(field, value); }, 500);
 }
+
+// ============================================================
+// УДАЛЕНИЕ АККАУНТА (PLAN.md, пункт 4)
+// Сервер проверяет пароль и логин; здесь — понятный порядок действий:
+// заполненные поля → подтверждение в диалоге → запрос → переход на вход.
+// ============================================================
+
+function deleteAccount() {
+    const usernameInput = document.getElementById('settings-delete-username');
+    const passwordInput = document.getElementById('settings-delete-password');
+    const button = document.getElementById('settings-delete-btn');
+    if (!usernameInput || !passwordInput || !button) return;
+
+    const username = usernameInput.value.trim();
+    const password = passwordInput.value;
+    if (!username || !password) {
+        showToast(t('settings.delete_missing_fields'), 'error');
+        (username ? passwordInput : usernameInput).focus();
+        return;
+    }
+
+    showConfirm(t('settings.delete_confirm_message'), {
+        title: t('settings.delete_confirm_title'),
+        danger: true,
+        confirmText: t('settings.delete_confirm_button'),
+    }).then(function(confirmed) {
+        if (!confirmed) return;
+        button.disabled = true;
+        fetch('/account/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirm_username: username, password: password })
+        })
+            .then(function(r) {
+                return r.json().catch(function() { return {}; }).then(function(data) {
+                    return { ok: r.ok, data: data };
+                });
+            })
+            .then(function(result) {
+                if (result.ok && result.data.success) {
+                    window.location.href = result.data.redirect || '/auth/login';
+                    return;
+                }
+                passwordInput.value = '';
+                showToast(result.data.error || t('settings.save_error'), 'error');
+                button.disabled = false;
+            })
+            .catch(function() {
+                button.disabled = false;
+                showToast(t('settings.save_error'), 'error');
+            });
+    });
+}

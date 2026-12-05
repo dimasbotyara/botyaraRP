@@ -22,6 +22,7 @@ A web app for roleplaying with AI characters through a local LM Studio API. Crea
 - 🎛️ **Generation settings** — Temperature and Top-P adjustable in the admin panel
 - 👑 **Admin panel** — users, bans, logs, backups, model settings
 - 🔐 **Security** — CSRF everywhere, login rate limits, POST-only logout, IP/account bans
+- 📦 **Your data** — download your profile, characters and chats as a ZIP, or delete your account (see below)
 
 ## 🌐 Interface language
 
@@ -41,6 +42,18 @@ Want another language? Add a dictionary to `i18n.py`, register it in `LANGUAGES`
 ## 🪟 Settings overlay
 
 Settings are **not a separate page**: the panel lives in `base.html` and opens over the current screen from the ⚙️ button in the navigation. While it is open, the rest of the interface is blurred (`.settings-backdrop` with `backdrop-filter`); clicking outside the panel, pressing Esc, or the ✕ button closes it. A direct visit to `/settings/` opens the same overlay on top of the main page, so the blurred background is always a real screen of the app.
+
+## 📦 Your data: export and deletion
+
+Both actions are in the settings panel, section **My data**.
+
+- **Download (ZIP)** — `account.json` with your profile, your characters (with their avatars in `avatars/`) and your chats with messages and response variants. Password hashes, the last IP, admin rights, token counters, and other users' messages or private cards are **not** included. A chat with someone else's character contains the character's name and the author's login only.
+- **Delete account** — requires your password and your username typed in as confirmation. It cannot be undone:
+  - your chats and messages are deleted;
+  - your characters that nobody else has chatted with are deleted together with their avatars;
+  - your characters that other users have chatted with are **kept** and transferred to a service account (`deleted-xxxxxxxx`, no login possible). Those other users' chats are preserved; a private character stays private, so only admins can see it;
+  - administrators cannot delete their own account here — remove the admin role first (`admins.txt` or `flask revoke-admin`);
+  - activity-log entries stay for security, but are detached from the deleted account (`user_id` is cleared).
 
 ## 🖼️ Screenshots
 
