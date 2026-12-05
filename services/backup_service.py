@@ -6,6 +6,7 @@ from datetime import datetime
 
 from i18n import t
 from models import ActivityLog, Ban, Character, Chat, Message, SiteSettings, User, db
+from services.timeutils import iso_utc, to_storage, utcnow
 
 
 def create_backup(upload_folder, db_path):
@@ -15,7 +16,8 @@ def create_backup(upload_folder, db_path):
     - uploads/ — все аватарки
     Возвращает путь к ZIP-файлу.
     """
-    timestamp = datetime.utcnow().strftime('%Y%m%d_%H%M%S')
+    now = utcnow()
+    timestamp = now.strftime('%Y%m%d_%H%M%S')
     backup_filename = f'backup_{timestamp}.zip'
     backup_dir = tempfile.mkdtemp()
     backup_path = os.path.join(backup_dir, backup_filename)
@@ -23,7 +25,7 @@ def create_backup(upload_folder, db_path):
     # Собираем данные из БД
     data = {
         'version': 1,
-        'created_at': datetime.utcnow().isoformat(),
+        'created_at': iso_utc(now),
         'site_settings': export_site_settings(),
         'users': export_users(),
         'characters': export_characters(),
@@ -177,6 +179,8 @@ def export_site_settings():
         'default_token_limit': s.default_token_limit,
         'context_size': s.context_size,
         'max_response_tokens': s.max_response_tokens,
+        'temperature': s.temperature,
+        'top_p': s.top_p,
     }
 
 
@@ -195,10 +199,10 @@ def export_users():
             'language': u.language,
             'token_limit_per_hour': u.token_limit_per_hour,
             'tokens_used_this_hour': u.tokens_used_this_hour,
-            'token_usage_reset_at': u.token_usage_reset_at.isoformat() if u.token_usage_reset_at else None,
+            'token_usage_reset_at': iso_utc(u.token_usage_reset_at) or None,
             'last_ip': u.last_ip,
             'is_admin': u.is_admin,
-            'created_at': u.created_at.isoformat() if u.created_at else None,
+            'created_at': iso_utc(u.created_at) or None,
         })
     return users
 
@@ -215,7 +219,7 @@ def export_characters():
             'appearance': c.appearance,
             'is_private': c.is_private,
             'creator_id': c.creator_id,
-            'created_at': c.created_at.isoformat() if c.created_at else None,
+            'created_at': iso_utc(c.created_at) or None,
         })
     return chars
 
@@ -228,8 +232,8 @@ def export_chats():
             'title': ch.title,
             'user_id': ch.user_id,
             'character_id': ch.character_id,
-            'created_at': ch.created_at.isoformat() if ch.created_at else None,
-            'updated_at': ch.updated_at.isoformat() if ch.updated_at else None,
+            'created_at': iso_utc(ch.created_at) or None,
+            'updated_at': iso_utc(ch.updated_at) or None,
         })
     return chats
 
@@ -245,7 +249,8 @@ def export_messages():
             'rating': m.rating,
             'is_cancelled': m.is_cancelled,
             'is_greeting': m.is_greeting,
-            'created_at': m.created_at.isoformat() if m.created_at else None,
+            'variant_of': m.variant_of,
+            'created_at': iso_utc(m.created_at) or None,
         })
     return messages
 
@@ -259,8 +264,8 @@ def export_bans():
             'banned_ip': b.banned_ip,
             'reason': b.reason,
             'is_permanent': b.is_permanent,
-            'expires_at': b.expires_at.isoformat() if b.expires_at else None,
-            'created_at': b.created_at.isoformat() if b.created_at else None,
+            'expires_at': iso_utc(b.expires_at) or None,
+            'created_at': iso_utc(b.created_at) or None,
             'banned_by': b.banned_by,
         })
     return bans
@@ -276,7 +281,7 @@ def export_logs():
             'message': entry.message,
             'user_id': entry.user_id,
             'ip_address': entry.ip_address,
-            'created_at': entry.created_at.isoformat() if entry.created_at else None,
+            'created_at': iso_utc(entry.created_at) or None,
         })
     return logs
 
@@ -290,7 +295,9 @@ def parse_datetime(dt_str):
     if not dt_str:
         return None
     try:
-        return datetime.fromisoformat(dt_str)
+        # Бэкапы с явной зоной (+00:00 / Z) приводим к UTC без зоны —
+        # в базе хранится именно такое время.
+        return to_storage(datetime.fromisoformat(dt_str))
     except (ValueError, TypeError):
         return None
 
@@ -317,6 +324,10 @@ def restore_site_settings(data):
         s.context_size = data['context_size']
     if data.get('max_response_tokens'):
         s.max_response_tokens = data['max_response_tokens']
+    if data.get('temperature') is not None:
+        s.temperature = data['temperature']
+    if 'top_p' in data:
+        s.top_p = data['top_p']
     db.session.flush()
 
 
@@ -356,7 +367,7 @@ def restore_users(users_data, stats):
                 token_limit_per_hour=u_data.get('token_limit_per_hour', 32000),
                 last_ip=u_data.get('last_ip', ''),
                 is_admin=u_data.get('is_admin', False),
-                created_at=parse_datetime(u_data.get('created_at')) or datetime.utcnow(),
+                created_at=parse_datetime(u_data.get('created_at')) or utcnow(),
             )
             db.session.add(user)
             db.session.flush()
@@ -394,7 +405,7 @@ def restore_characters(chars_data, user_map, stats):
                 appearance=c_data.get('appearance', ''),
                 is_private=c_data.get('is_private', False),
                 creator_id=creator_local,
-                created_at=parse_datetime(c_data.get('created_at')) or datetime.utcnow(),
+                created_at=parse_datetime(c_data.get('created_at')) or utcnow(),
             )
             db.session.add(char)
             db.session.flush()
@@ -430,8 +441,8 @@ def restore_chats(chats_data, user_map, char_map, stats):
                 title=ch_data.get('title', ''),
                 user_id=user_local,
                 character_id=char_local,
-                created_at=created or datetime.utcnow(),
-                updated_at=parse_datetime(ch_data.get('updated_at')) or datetime.utcnow(),
+                created_at=created or utcnow(),
+                updated_at=parse_datetime(ch_data.get('updated_at')) or utcnow(),
             )
             db.session.add(chat)
             db.session.flush()
@@ -443,7 +454,14 @@ def restore_chats(chats_data, user_map, char_map, stats):
 
 
 def restore_messages(messages_data, chat_map, stats):
-    """Дедупликация по (чат, роль, дата, текст)."""
+    """Дедупликация по (чат, роль, дата, текст).
+
+    Возвращает карту id бэкапа -> локальный id: по ней восстанавливаются
+    ссылки variant_of у вариантов ответа (свайпы) — вторым проходом,
+    когда все сообщения уже получили локальные id.
+    """
+    message_map = {}
+    pending_variants = []
     for m_data in messages_data:
         chat_local = chat_map.get(m_data.get('chat_id'))
         content = m_data.get('content')
@@ -451,13 +469,14 @@ def restore_messages(messages_data, chat_map, stats):
             stats['skipped_invalid'] += 1
             continue
 
-        created = parse_datetime(m_data.get('created_at')) or datetime.utcnow()
+        created = parse_datetime(m_data.get('created_at')) or utcnow()
         existing = Message.query.filter_by(
             chat_id=chat_local, role=m_data['role'], created_at=created, content=content).first()
         if existing:
+            message_map[m_data.get('id')] = existing.id
             continue
 
-        db.session.add(Message(
+        message = Message(
             chat_id=chat_local,
             role=m_data['role'],
             content=content,
@@ -465,10 +484,28 @@ def restore_messages(messages_data, chat_map, stats):
             is_cancelled=m_data.get('is_cancelled', False),
             is_greeting=m_data.get('is_greeting', False),
             created_at=created,
-        ))
+        )
+        db.session.add(message)
+        db.session.flush()
+        message_map[m_data.get('id')] = message.id
+        # Варианты ответа (свайпы) ссылаются на основной ответ; ссылка
+        # восстанавливается вторым проходом после всех сообщений.
+        if m_data.get('variant_of') is not None:
+            pending_variants.append((message, m_data.get('variant_of')))
         stats['messages_restored'] += 1
 
     db.session.flush()
+
+    # Второй проход: привязка вариантов к основным ответам.
+    for message, backup_base_id in pending_variants:
+        base_id = message_map.get(backup_base_id)
+        if base_id and base_id != message.id:
+            message.variant_of = base_id
+        else:
+            stats['skipped_invalid'] += 1
+
+    db.session.flush()
+    return message_map
 
 
 def restore_bans(bans_data, user_map, stats):
@@ -482,7 +519,7 @@ def restore_bans(bans_data, user_map, stats):
             stats['skipped_invalid'] += 1
             continue
 
-        created = parse_datetime(b_data.get('created_at')) or datetime.utcnow()
+        created = parse_datetime(b_data.get('created_at')) or utcnow()
         existing = Ban.query.filter_by(
             user_id=user_local, banned_ip=banned_ip, created_at=created).first()
         if existing:

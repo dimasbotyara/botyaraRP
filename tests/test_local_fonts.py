@@ -23,7 +23,8 @@ class LocalFontsTest(unittest.TestCase):
         for url in urls:
             self.assertTrue(url.startswith('./files/'), url)
             self.assertTrue((css.parent / url).is_file(), url)
-        self.assertIn("filename='fonts/fonts.css'", (ROOT / 'templates/base.html').read_text())
+        # base.html подключает шрифты через static_url (cache-busting).
+        self.assertIn("static_url('fonts/fonts.css')", (ROOT / 'templates/base.html').read_text())
 
 
 if __name__ == '__main__':

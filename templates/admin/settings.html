@@ -87,6 +87,22 @@
             </div>
         </div>
 
+        <div class="settings-section">
+            <h2>{{ t('admin.settings.sampling') }}</h2>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="temperature">{{ t('admin.settings.temperature') }}</label>
+                    {{ form.temperature(class="form-input", id="temperature", step="0.05", min="0", max="2") }}
+                    <p class="form-hint">{{ t('admin.settings.temperature_hint') }}</p>
+                </div>
+                <div class="form-group">
+                    <label for="top_p">{{ t('admin.settings.top_p') }}</label>
+                    {{ form.top_p(class="form-input", id="top_p", step="0.05", min="0.01", max="1", placeholder="1.0") }}
+                    <p class="form-hint">{{ t('admin.settings.top_p_hint') }}</p>
+                </div>
+            </div>
+        </div>
+
         <div class="form-actions">
             {{ form.submit(class="btn btn-primary") }}
         </div>

@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from flask import current_app, g, has_app_context
 from flask_login import UserMixin
@@ -8,6 +8,7 @@ from sqlalchemy import func
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from i18n import t
+from services.timeutils import utcnow
 
 db = SQLAlchemy()
 logger = logging.getLogger(__name__)
@@ -27,6 +28,10 @@ class SiteSettings(db.Model):
     # Бюджет контекста модели и резерв под ответ (аудит п. 22)
     context_size = db.Column(db.Integer, default=8000)
     max_response_tokens = db.Column(db.Integer, default=2048)
+    # Параметры сэмплинга (план, этап 5): раньше temperature была
+    # захардкожена в llm_service. top_p = None — не отправлять параметр.
+    temperature = db.Column(db.Float, default=0.8)
+    top_p = db.Column(db.Float, nullable=True)
 
     _CACHE_KEY = 'site_settings_cache'
 
@@ -91,10 +96,10 @@ class User(UserMixin, db.Model):
     language = db.Column(db.String(5), nullable=True, default=None)
     token_limit_per_hour = db.Column(db.Integer, default=32000)
     tokens_used_this_hour = db.Column(db.Integer, default=0)
-    token_usage_reset_at = db.Column(db.DateTime, default=datetime.utcnow)
+    token_usage_reset_at = db.Column(db.DateTime, default=utcnow)
     last_ip = db.Column(db.String(45), default='')
     is_admin = db.Column(db.Boolean, default=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
     # Связи
     characters = db.relationship('Character', backref='creator', lazy='dynamic')
@@ -110,7 +115,7 @@ class User(UserMixin, db.Model):
         return self.display_name if self.display_name else self.username
 
     def is_banned(self):
-        now = datetime.utcnow()
+        now = utcnow()
         conditions = [
             Ban.user_id == self.id
         ]
@@ -129,7 +134,7 @@ class User(UserMixin, db.Model):
     @property
     def current_tokens_used(self):
         """Актуальное число использованных токенов за текущий час."""
-        now = datetime.utcnow()
+        now = utcnow()
         if self.token_usage_reset_at is None or now > self.token_usage_reset_at:
             return 0
         return self.tokens_used_this_hour or 0
@@ -137,7 +142,7 @@ class User(UserMixin, db.Model):
     def check_token_limit(self):
         if has_app_context() and not current_app.config.get('TOKEN_LIMIT_ENABLED', False):
             return True
-        now = datetime.utcnow()
+        now = utcnow()
         if self.token_usage_reset_at is None or now > self.token_usage_reset_at:
             self.tokens_used_this_hour = 0
             self.token_usage_reset_at = now + timedelta(hours=1)
@@ -147,7 +152,7 @@ class User(UserMixin, db.Model):
     def use_tokens(self, count):
         if not count or count <= 0:
             return
-        now = datetime.utcnow()
+        now = utcnow()
         if self.token_usage_reset_at is None or now > self.token_usage_reset_at:
             self.tokens_used_this_hour = 0
             self.token_usage_reset_at = now + timedelta(hours=1)
@@ -167,13 +172,19 @@ class User(UserMixin, db.Model):
 
 class Ban(db.Model):
     __tablename__ = 'bans'
+    # Проверка бана идёт на каждом запросе (User.is_banned) — индексируем
+    # оба ключа поиска.
+    __table_args__ = (
+        db.Index('ix_bans_user_id', 'user_id'),
+        db.Index('ix_bans_banned_ip', 'banned_ip'),
+    )
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     banned_ip = db.Column(db.String(45), default='')
     reason = db.Column(db.String(500), default='')
     is_permanent = db.Column(db.Boolean, default=False)
     expires_at = db.Column(db.DateTime, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
     banned_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
 
     # Relationships с явным указанием foreign_keys
@@ -183,13 +194,13 @@ class Ban(db.Model):
     def is_active(self):
         if self.is_permanent:
             return True
-        return self.expires_at and self.expires_at > datetime.utcnow()
+        return self.expires_at and self.expires_at > utcnow()
 
     def time_remaining(self):
         if self.is_permanent:
             return t('ban.forever')
         if self.expires_at:
-            remaining = self.expires_at - datetime.utcnow()
+            remaining = self.expires_at - utcnow()
             if remaining.total_seconds() <= 0:
                 return t('ban.expired')
             days = remaining.days
@@ -210,6 +221,10 @@ class Ban(db.Model):
 
 class Character(db.Model):
     __tablename__ = 'characters'
+    # Главная и профиль: «публичные/свои персонажи, новые сверху».
+    __table_args__ = (
+        db.Index('ix_characters_creator_private_created', 'creator_id', 'is_private', 'created_at'),
+    )
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     avatar_filename = db.Column(db.String(256), default='')
@@ -218,7 +233,7 @@ class Character(db.Model):
     appearance = db.Column(db.Text, default='')  # Внешность (генерируется vision)
     is_private = db.Column(db.Boolean, default=False)
     creator_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
     chats = db.relationship('Chat', backref='character', lazy='dynamic')
 
@@ -241,12 +256,16 @@ class Character(db.Model):
 
 class Chat(db.Model):
     __tablename__ = 'chats'
+    # Страница персонажа: чаты пользователя с персонажем, свежие сверху.
+    __table_args__ = (
+        db.Index('ix_chats_user_character_updated', 'user_id', 'character_id', 'updated_at'),
+    )
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(200), default='')
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     character_id = db.Column(db.Integer, db.ForeignKey('characters.id'), nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
 
     messages = db.relationship('Message', backref='chat', lazy='dynamic', order_by='Message.created_at')
 
@@ -257,6 +276,10 @@ class Chat(db.Model):
 
 class Message(db.Model):
     __tablename__ = 'messages'
+    # История чата читается целиком в порядке создания — покрывающий индекс.
+    __table_args__ = (
+        db.Index('ix_messages_chat_created', 'chat_id', 'created_at'),
+    )
     id = db.Column(db.Integer, primary_key=True)
     chat_id = db.Column(db.Integer, db.ForeignKey('chats.id'), nullable=False)
     role = db.Column(db.String(20), nullable=False)  # 'user', 'assistant', 'system'
@@ -264,7 +287,12 @@ class Message(db.Model):
     rating = db.Column(db.Integer, default=0)  # Для лайков/дизлайков: +1 или -1 или 0
     is_cancelled = db.Column(db.Boolean, default=False)  # Генерация была отменена
     is_greeting = db.Column(db.Boolean, default=False)  # Приветствие персонажа (аудит п. 24)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    # Свайпы вариантов ответа: альтернативные ответы модели на тот же ход
+    # пользователя. Первый (основной) вариант — variant_of = NULL, каждый
+    # следующий указывает на него. В контекст модели попадает только
+    # выбранный вариант.
+    variant_of = db.Column(db.Integer, db.ForeignKey('messages.id'), nullable=True, index=True)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
 
 def character_stats_map(character_ids):
@@ -294,6 +322,23 @@ def character_stats_map(character_ids):
     return stats
 
 
+def chat_message_count_map(chat_ids):
+    """Число сообщений по чатам одним групповым запросом.
+
+    Заменяет поштучный ``chat.message_count`` в сайдбаре и поиске чатов,
+    который давал N+1 запросов на страницу.
+    """
+    ids = list(chat_ids)
+    if not ids:
+        return {}
+    return dict(
+        db.session.query(Message.chat_id, func.count(Message.id))
+        .filter(Message.chat_id.in_(ids))
+        .group_by(Message.chat_id)
+        .all()
+    )
+
+
 def user_stats_map(user_ids):
     """Агрегаты пользователей групповыми запросами (аудит п. 45).
 
@@ -319,13 +364,18 @@ def user_stats_map(user_ids):
 
 class ActivityLog(db.Model):
     __tablename__ = 'activity_logs'
+    # Журнал: свежие сверху и фильтры по категории/уровню.
+    __table_args__ = (
+        db.Index('ix_activity_logs_created_at', 'created_at'),
+        db.Index('ix_activity_logs_category_level', 'category', 'level'),
+    )
     id = db.Column(db.Integer, primary_key=True)
     level = db.Column(db.String(10), default='info')  # info, warn, error, action
     category = db.Column(db.String(50), default='system')  # auth, chat, character, admin, system
     message = db.Column(db.Text, nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     ip_address = db.Column(db.String(45), default='')
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
     user = db.relationship('User', foreign_keys=[user_id])
 

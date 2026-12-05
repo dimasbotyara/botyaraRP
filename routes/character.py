@@ -1,15 +1,24 @@
+import base64
 import io
 import os
 import uuid
+from urllib.parse import quote
 
-from flask import Blueprint, current_app, jsonify, redirect, render_template, url_for
+from flask import Blueprint, Response, current_app, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
+from PIL.PngImagePlugin import PngInfo
 
 from forms import CharacterForm
 from i18n import t
 from models import Character, SiteSettings, db
 from services.access import ban_guard
+from services.character_card import (
+    CardError,
+    dump_character_card,
+    parse_character_card,
+    transliterate_ascii,
+)
 from services.jobs import JobCancelled, job_runner
 from services.log_service import log_activity
 from services.vision_service import generate_appearance_description
@@ -150,7 +159,7 @@ def create():
 
         db.session.add(character)
         db.session.commit()
-        log_activity(f'Создан персонаж: {character.name}', level='action', category='character')
+        log_activity(t('log.character_created', name=character.name), level='action', category='character')
 
         return redirect(url_for('main.index'))
 
@@ -200,6 +209,124 @@ def edit(character_id):
     return render_template('character/create.html', form=form, character=character, settings=settings, editing=True)
 
 
+def _attachment_header(name, suffix):
+    """Content-Disposition с безопасным именем файла.
+
+    HTTP-заголовки кодируются в latin-1, а имена персонажей бывают
+    кириллицей: ASCII-вариант идёт в filename, настоящее имя — в
+    RFC 5987 filename* (UTF-8 percent-encoded).
+    """
+    name = (name or '').strip() or 'character'
+    ascii_name = (transliterate_ascii(name) or 'character')[:80] + suffix
+    utf8_name = quote(name[:80] + suffix, safe='')
+    return ("attachment; filename=" + ascii_name
+            + "; filename*=UTF-8''" + utf8_name)
+
+
+@character_bp.route('/export/<int:character_id>')
+@login_required
+def export_card(character_id):
+    """Скачать карточку персонажа (Tavern V2 JSON, план этап 5).
+
+    Создатель или админ получают полную карточку; остальные — публичную
+    (приватный персонаж не экспортируется чужим людям).
+    """
+    character = Character.query.get_or_404(character_id)
+    is_owner = character.creator_id == current_user.id or current_user.is_admin
+    if character.is_private and not is_owner:
+        return jsonify({'error': t('error.no_access_to_character')}), 403
+
+    payload = dump_character_card(character)
+    log_activity(t('log.card_exported', name=character.name), level='action', category='character')
+    return Response(
+        payload,
+        mimetype='application/json',
+        headers={'Content-Disposition': _attachment_header(character.name, '.card.json')},
+    )
+
+
+@character_bp.route('/import', methods=['GET', 'POST'])
+@login_required
+def import_card():
+    """Импорт карточки персонажа из JSON (Tavern V2) или PNG-метаданных."""
+    denied = ban_guard(json=False)
+    if denied:
+        return denied
+
+    if request.method == 'GET':
+        return render_template('character/import.html')
+
+    upload = request.files.get('card')
+    if not upload or not upload.filename:
+        return jsonify({'error': t('error.no_file')}), 400
+
+    try:
+        fields = parse_character_card(upload.read(), upload.filename)
+    except CardError as e:
+        return jsonify({'error': str(e)}), 400
+
+    character = Character(creator_id=current_user.id, **fields)
+    db.session.add(character)
+    db.session.commit()
+    log_activity(t('log.card_imported', name=character.name), level='action', category='character')
+
+    # Сразу начинаем чат: пользователь попадает в него и видит приветствие
+    # с уже подставленными {{char}}/{{user}}, а не пустое состояние.
+    redirect_url = url_for('chat.character_chats', character_id=character.id)
+    chat = None
+    if character.first_message:
+        from routes.chat import _create_chat
+        chat = _create_chat(character)
+        redirect_url = url_for('chat.character_chats', character_id=character.id, chat_id=chat.id)
+    return jsonify({
+        'success': True,
+        'character_id': character.id,
+        'chat_id': chat.id if chat else None,
+        'redirect': redirect_url,
+    })
+
+
+@character_bp.route('/export/<int:character_id>/tavern.png')
+@login_required
+def export_card_png(character_id):
+    """Tavern PNG-карточка: аватарка + JSON в tEXt-чанке ``chara``.
+
+    Если у персонажа нет аватарки, генерируется простой плейсхолдер,
+    чтобы карточка оставалась корректным PNG.
+    """
+    character = Character.query.get_or_404(character_id)
+    is_owner = character.creator_id == current_user.id or current_user.is_admin
+    if character.is_private and not is_owner:
+        return jsonify({'error': t('error.no_access_to_character')}), 403
+
+    image = None
+    if character.avatar_filename:
+        path = os.path.join(current_app.config['UPLOAD_FOLDER'], character.avatar_filename)
+        if os.path.exists(path):
+            try:
+                image = Image.open(path)
+                image.load()
+            except Exception:
+                image = None
+    if image is None:
+        image = Image.new('RGB', (256, 256), (30, 30, 46))
+        draw = ImageDraw.Draw(image)
+        letter = (character.name or '?')[:1].upper()
+        draw.text((110, 110), letter, fill=(203, 166, 247))
+    else:
+        image = image.convert('RGB')
+
+    # dump_character_card уже отдаёт JSON-строку — в tEXt её и кладём.
+    metadata = base64.b64encode(dump_character_card(character).encode('utf-8')).decode('ascii')
+    info = PngInfo()
+    info.add_text('chara', metadata)
+    buf = io.BytesIO()
+    image.save(buf, 'PNG', pnginfo=info)
+    return Response(buf.getvalue(), mimetype='image/png', headers={
+        'Content-Disposition': _attachment_header(character.name, '.png'),
+    })
+
+
 @character_bp.route('/delete/<int:character_id>', methods=['POST'])
 @login_required
 def delete(character_id):
@@ -223,7 +350,7 @@ def delete(character_id):
 
     db.session.delete(character)
     db.session.commit()
-    log_activity(f'Удалён персонаж: {character.name}', level='action', category='character')
+    log_activity(t('log.character_deleted', name=character.name), level='action', category='character')
 
     return jsonify({'success': True})
 

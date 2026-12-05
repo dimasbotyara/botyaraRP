@@ -20,7 +20,7 @@
             {{ form.hidden_tag() }}
 
             <div class="form-group">
-                <label for="username"><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#atSign"></use></svg> {{ form.username.label.text }}</label>
+                <label for="username"><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#atSign"></use></svg> {{ form.username.label.text }}</label>
                 {{ form.username(class="form-input", id="username", placeholder=t('auth.username_placeholder'), autocomplete="username") }}
                 {% for error in form.username.errors %}
                     <span class="form-error">{{ error }}</span>
@@ -28,10 +28,10 @@
             </div>
 
             <div class="form-group">
-                <label for="password"><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#lock"></use></svg> {{ form.password.label.text }}</label>
+                <label for="password"><svg class="nf nf-sm nf-accent" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#lock"></use></svg> {{ form.password.label.text }}</label>
                 <div class="password-wrapper">
                     {{ form.password(class="form-input", id="password", placeholder=t('auth.password_placeholder'), autocomplete="new-password") }}
-                    <button type="button" class="password-toggle" onclick="togglePassword('password', this)" aria-label="{{ t('auth.show_password') }}" aria-pressed="false"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#eye"></use></svg></button>
+                    <button type="button" class="password-toggle" onclick="togglePassword('password', this)" aria-label="{{ t('auth.show_password') }}" aria-pressed="false"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#eye"></use></svg></button>
                 </div>
                 {% for error in form.password.errors %}
                     <span class="form-error">{{ error }}</span>
@@ -39,7 +39,7 @@
                 <p class="form-hint">{{ t('auth.password_hint') }}</p>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-full"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#userPlus"></use></svg> {{ t('auth.register.submit') }}</button>
+            <button type="submit" class="btn btn-primary btn-full"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#userPlus"></use></svg> {{ t('auth.register.submit') }}</button>
         </form>
 
         <p class="auth-switch">
@@ -57,7 +57,7 @@ function togglePassword(inputId, btn) {
     input.type = show ? 'text' : 'password';
     btn.setAttribute('aria-pressed', show ? 'true' : 'false');
     btn.setAttribute('aria-label', show ? t('auth.hide_password') : t('auth.show_password'));
-    btn.innerHTML = `<svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#${show ? 'eyeOff' : 'eye'}"></use></svg>`;
+    btn.innerHTML = `<svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#${show ? 'eyeOff' : 'eye'}"></use></svg>`;
 }
 </script>
 {% endblock %}

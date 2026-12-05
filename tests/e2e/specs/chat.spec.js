@@ -56,3 +56,41 @@ test('остановка генерации сохраняет частичны�
   await expect(lastBot).toContainText('Генерация отменена', { timeout: 5000 });
   await expect(lastBot.locator('.message-cancelled-badge')).toBeVisible({ timeout: 5000 });
 });
+
+test('регенерация создаёт вариант и свайпы переключают ответы', async ({ page }) => {
+  // План, этап 5: старый ответ сохраняется, кнопка регенерации есть только
+  // у последнего ответа, стрелки «◀ i/n ▶» листают варианты.
+  await page.fill('#chat-input', 'Какой вариант лучше?');
+  await page.click('#send-btn');
+  await expect(page.locator('#send-btn')).not.toHaveClass(/stop-btn/, { timeout: 20_000 });
+
+  const lastBot = page.locator('#chat-messages .message-bot').last();
+  await expect(lastBot.locator('button[aria-label="Регенерировать ответ"]')).toBeVisible();
+  // У более раннего ответа кнопки регенерации нет
+  await expect(page.locator('#chat-messages .message-bot').first()
+    .locator('button[aria-label="Регенерировать ответ"]')).toHaveCount(0);
+
+  await lastBot.locator('button[aria-label="Регенерировать ответ"]').click();
+  await expect(page.locator('#chat-messages .message-bot').last())
+    .toContainText('настоящим сервером LM Studio', { timeout: 20_000 });
+
+  const switcher = page.locator('.variant-switcher').last();
+  await expect(switcher).toBeVisible({ timeout: 10_000 });
+  await expect(switcher.locator('.variant-counter')).toHaveText('2/2');
+
+  // Листаем на первый вариант — счётчик 1/2 (ждём ответа сервера)
+  await switcher.locator('[data-direction="prev"]').click();
+  await expect(switcher.locator('.variant-counter')).toHaveText('1/2', { timeout: 10_000 });
+  await expect(switcher.locator('[data-direction="prev"]')).toBeDisabled();
+  // И обратно на второй
+  await switcher.locator('[data-direction="next"]').click();
+  await expect(switcher.locator('.variant-counter')).toHaveText('2/2', { timeout: 10_000 });
+  await expect(switcher.locator('[data-direction="next"]')).toBeDisabled();
+});
+
+test('индикатор контекста показывает занятые токены', async ({ page }) => {
+  const meter = page.locator('#context-meter');
+  await expect(meter).toBeVisible();
+  await expect(meter.locator('.context-meter-value')).toContainText(/\d+ \/ \d+/);
+  await expect.poll(async () => meter.getAttribute('data-level')).toMatch(/ok|warn|danger/);
+});

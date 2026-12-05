@@ -34,10 +34,10 @@
         <div class="admin-section">
             <h2>{{ t('admin.management') }}</h2>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                <a href="{{ url_for('admin.settings') }}" class="btn btn-primary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#sliders"></use></svg> {{ t('admin.site_settings') }}</a>
-                <a href="{{ url_for('admin.users') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#users"></use></svg> {{ t('admin.users_link') }}</a>
-                <a href="{{ url_for('admin.logs') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#fileText"></use></svg> {{ t('admin.logs_link') }}</a>
-                <a href="{{ url_for('admin.backup') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg> {{ t('admin.backup_link') }}</a>
+                <a href="{{ url_for('admin.settings') }}" class="btn btn-primary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#sliders"></use></svg> {{ t('admin.site_settings') }}</a>
+                <a href="{{ url_for('admin.users') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#users"></use></svg> {{ t('admin.users_link') }}</a>
+                <a href="{{ url_for('admin.logs') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#fileText"></use></svg> {{ t('admin.logs_link') }}</a>
+                <a href="{{ url_for('admin.backup') }}" class="btn btn-secondary"><svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#save"></use></svg> {{ t('admin.backup_link') }}</a>
             </div>
         </div>
 
@@ -153,7 +153,7 @@
                                            min="0" max="10000000" style="width: 100px;">
                                     <button class="btn btn-sm btn-secondary"
                                             onclick="setTokenLimit({{ user.id }})">
-                                        <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#save"></use></svg>
+                                        <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#save"></use></svg>
                                     </button>
                                 </div>
                             </td>
@@ -222,7 +222,7 @@
                             <td>
                                 <button class="btn btn-sm btn-danger"
                                         data-name="{{ char.name }}" onclick="adminDeleteCharacter({{ char.id }}, this.dataset.name)">
-                                    <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg> {{ t('admin.delete_character') }}
+                                    <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#trash"></use></svg> {{ t('admin.delete_character') }}
                                 </button>
                             </td>
                         </tr>

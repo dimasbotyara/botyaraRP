@@ -1,6 +1,15 @@
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileAllowed, FileField
-from wtforms import BooleanField, IntegerField, PasswordField, SelectField, StringField, SubmitField, TextAreaField
+from wtforms import (
+    BooleanField,
+    DecimalField,
+    IntegerField,
+    PasswordField,
+    SelectField,
+    StringField,
+    SubmitField,
+    TextAreaField,
+)
 from wtforms.validators import DataRequired, Length, NumberRange, Optional, ValidationError
 
 from i18n import lazy
@@ -62,6 +71,13 @@ class AdminSettingsForm(FlaskForm):
     ])
     max_response_tokens = IntegerField(lazy('forms.response_reserve'), validators=[
         DataRequired(), NumberRange(min=128, max=32768)
+    ])
+    # Параметры сэмплинга (план, этап 5): раньше temperature была константой.
+    temperature = DecimalField(lazy('forms.temperature'), places=2, validators=[
+        Optional(), NumberRange(min=0, max=2)
+    ])
+    top_p = DecimalField(lazy('forms.top_p'), places=2, validators=[
+        Optional(), NumberRange(min=0.01, max=1)
     ])
     submit = SubmitField(lazy('forms.save'))
 

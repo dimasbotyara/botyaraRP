@@ -1,16 +1,25 @@
 import json
 import uuid
-from datetime import datetime
 
 from flask import Blueprint, Response, current_app, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
-from i18n import LANGUAGES, TRANSLATIONS, t
-from services.search import escape_like
-from models import Character, Chat, Message, SiteSettings, User, db
+from i18n import LANGUAGES, TRANSLATIONS, get_locale, t
+from models import Character, Chat, Message, SiteSettings, User, chat_message_count_map, db
 from services.access import ban_guard, can_access_character
-from services.llm_service import LLMError, build_messages, estimate_tokens, generate_chat_title, stream_chat_completion
+from services.llm_service import (
+    LLMError,
+    active_variant_messages,
+    build_messages,
+    estimate_context_usage,
+    estimate_tokens,
+    generate_chat_title,
+    stream_chat_completion,
+)
+from services.placeholders import apply_placeholders
 from services.queue_service import generation_queue
+from services.search import escape_like
+from services.timeutils import iso_utc, utcnow
 
 chat_bp = Blueprint('chat', __name__, url_prefix='/chat')
 
@@ -83,15 +92,167 @@ def _create_chat(character):
     new_chat.title = t('chat.default_title', id=new_chat.id)
 
     if character.first_message:
+        # {{char}}/{{user}} подставляются один раз при создании чата:
+        # сохранённое приветствие читается как обычный текст.
+        user_name = current_user.get_display_name() if current_user.show_name_to_ai else ''
+        greeting = apply_placeholders(character.first_message, character.name, user_name)
         db.session.add(Message(
             chat_id=new_chat.id,
             role='assistant',
-            content=character.first_message,
+            content=greeting,
             is_greeting=True,
         ))
 
     db.session.commit()
     return new_chat
+
+
+def _resolve_variant_group(chat_id):
+    """Группа последнего ответа для свайпов вариантов (план, этап 5).
+
+    Возвращает словарь или None:
+    - base_id — id основного варианта (variant_of = NULL);
+    - message_id — id активного варианта (он и показан в истории);
+    - count — сколько всего вариантов у этого хода;
+    - index — 1-based позиция активного варианта.
+
+    Активный вариант — последний по (created_at, id): он показывается в
+    истории и уходит в контекст модели (см. active_variant_messages).
+    Свайпы доступны только у последнего сообщения чата и только когда
+    предыдущая реплика — игрок (иначе это приветствие).
+    """
+    messages = Message.query.filter_by(chat_id=chat_id).order_by(
+        Message.created_at.asc(), Message.id.asc()).all()
+    group = _variant_group_of_last(messages)
+    if group is None:
+        return None
+    base_id, variants = group
+    active = messages[-1]
+    active_index = next((i for i, m in enumerate(variants) if m.id == active.id), 0)
+    return {
+        'base_id': base_id,
+        'message_id': active.id,
+        'count': len(variants),
+        'index': active_index + 1,
+    }
+
+
+def _variant_group_of_last(messages):
+    """Группа вариантов последнего ответа или None.
+
+    ``messages`` — все сообщения чата по порядку (created_at, id).
+    Группа уместна, только если последнее сообщение — ответ бота, а
+    непосредственно перед группой вариантов (базой) идёт реплика игрока:
+    приветствие без реплик регенерировать/свайпать нельзя.
+    """
+    if not messages or messages[-1].role != 'assistant':
+        return None
+    last = messages[-1]
+    base_id = last.variant_of or last.id
+    group_ids = [m.id for m in messages if m.id == base_id or m.variant_of == base_id]
+    if not group_ids:
+        return None
+    first_index = next(i for i, m in enumerate(messages) if m.id == group_ids[0])
+    if first_index == 0 or messages[first_index - 1].role != 'user':
+        return None
+    # Позиции вариантов («◀ i/n ▶») стабильны и задаются порядком создания
+    # (id), а не временем переключения: активность хранится отдельно в
+    # created_at и не двигает нумерацию.
+    variants = sorted((m for m in messages if m.id in set(group_ids)), key=lambda m: m.id)
+    return base_id, variants
+
+
+def _active_variant_base(chat_id):
+    """id основного варианта последнего ответа или None (без свайпа).
+
+    Новый ответ модели получает и больший id, и более позднее created_at,
+    поэтому автоматически становится активным — ничего удалять или
+    сдвигать не нужно.
+    """
+    messages = Message.query.filter_by(chat_id=chat_id).order_by(
+        Message.created_at.asc(), Message.id.asc()).all()
+    group = _variant_group_of_last(messages)
+    return group[0] if group else None
+
+
+def _variant_group(message):
+    """(база ответа, все варианты группы по порядку) для сообщения бота."""
+    base_id = message.variant_of or message.id
+    variants = Message.query.filter_by(chat_id=message.chat_id).filter(
+        db.or_(Message.id == base_id, Message.variant_of == base_id)).all()
+    # Активный вариант — последний по (created_at, id), как в
+    # active_variant_messages и в шаблоне.
+    variants.sort(key=lambda m: m.id)
+    return base_id, variants
+
+
+@chat_bp.route('/message/<int:message_id>/variant', methods=['POST'])
+@login_required
+def switch_variant(message_id):
+    """Переключение между вариантами ответа (SwipeLeft/Right, план, этап 5).
+
+    Сообщения не удаляются: клиент показывает «◀ i/n ▶», а активным
+    считается вариант с самым поздним (created_at, id). Переключение —
+    это перенос времени выбранного варианта в «сейчас»; в контекст
+    модели попадает ровно один — активный.
+    """
+    denied = ban_guard()
+    if denied:
+        return denied
+    message, chat = _load_message(message_id)
+    if message.role != 'assistant':
+        return jsonify({'error': t('error.cannot_regenerate')}), 400
+
+    # Переключать можно только варианты последнего ответа: у более
+    # ранних реплик «активность» не влияет на контекст и запутает UI.
+    chat_messages = Message.query.filter_by(chat_id=chat.id).order_by(
+        Message.created_at.asc(), Message.id.asc()).all()
+    last = chat_messages[-1]
+    if (last.role != 'assistant'
+            or (last.variant_of or last.id) != (message.variant_of or message.id)):
+        return jsonify({'error': t('error.cannot_switch_variant')}), 400
+
+    base_id, variants = _variant_group(message)
+    target = next((m for m in variants if m.id == message.id), None)
+    if target is None:
+        return jsonify({'error': t('error.message_not_found')}), 404
+
+    # Переключение: выбранный вариант получает «сейчас», остальные
+    # остаются в прошлом — активным считается самый поздний. Нумерация
+    # («◀ i/n ▶») не меняется: позиции заданы порядком id.
+    target.created_at = utcnow()
+    chat.updated_at = utcnow()
+    db.session.commit()
+
+    base_id, variants = _variant_group(target)
+    position = next(i for i, m in enumerate(variants) if m.id == target.id) + 1
+
+    return jsonify({
+        'success': True,
+        'message_id': target.id,
+        'content': target.content,
+        'rating': target.rating,
+        'is_cancelled': target.is_cancelled,
+        'created_at': iso_utc(target.created_at),
+        'variant': {'base_id': base_id, 'count': len(variants), 'index': position},
+    })
+
+
+@chat_bp.route('/context/<int:chat_id>')
+@login_required
+def context_usage(chat_id):
+    """Индикатор заполнения контекста модели (план, этап 5).
+
+    Возвращает использованные/доступные токены с той же логикой оценки,
+    что и build_messages: system-промпт + история без приветствия и
+    невыбранных вариантов.
+    """
+    chat = _load_chat(chat_id)
+    character = db.session.get(Character, chat.character_id)
+    settings = SiteSettings.get_settings()
+    usage = estimate_context_usage(chat, character, settings)
+    usage['percent'] = round(100 * usage['used'] / max(1, usage['context_size']), 1)
+    return jsonify(usage)
 
 
 def _sse_error(message):
@@ -128,16 +289,38 @@ def character_chats(character_id):
                 id=active_chat_id, user_id=current_user.id, character_id=character_id).first()
         if not active_chat:
             active_chat = chats[0]
-        messages = Message.query.filter_by(chat_id=active_chat.id).order_by(
-            Message.created_at.asc(), Message.id.asc()).all()
+        messages = active_variant_messages(Message.query.filter_by(
+            chat_id=active_chat.id).order_by(
+            Message.created_at.asc(), Message.id.asc()).all())
 
     settings = SiteSettings.get_settings()
+    # Счётчики сообщений — одним запросом на весь сайдбар (был N+1).
+    chat_counts = chat_message_count_map(c.id for c in chats)
+
+    # Регенерация пересоздаёт только ПОСЛЕДНИЙ ответ бота, поэтому кнопка
+    # показывается лишь у него и только если в чате есть реплики игрока
+    # (одиночное приветствие регенерировать нельзя).
+    regenerate_message_id = None
+    if messages:
+        last = messages[-1]
+        if last.role == 'assistant' and any(m.role == 'user' for m in messages):
+            regenerate_message_id = last.id
+
+    # Свайпы «◀ i/n ▶» — только когда у последнего ответа есть варианты.
+    swipe = None
+    if active_chat:
+        group = _resolve_variant_group(active_chat.id)
+        if group and group['count'] > 1:
+            swipe = group
 
     return render_template('chat/chat.html',
                            character=character,
                            chats=chats,
+                           chat_counts=chat_counts,
                            active_chat=active_chat,
                            messages=messages,
+                           regenerate_message_id=regenerate_message_id,
+                           swipe=swipe,
                            settings=settings)
 
 
@@ -222,13 +405,13 @@ def send_message(chat_id):
         content=user_message
     )
     db.session.add(msg)
-    chat.updated_at = datetime.utcnow()
+    chat.updated_at = utcnow()
     db.session.commit()
 
     return jsonify({
         'success': True,
         'message_id': msg.id,
-        'created_at': msg.created_at.isoformat(),
+        'created_at': iso_utc(msg.created_at),
     })
 
 
@@ -266,10 +449,15 @@ def generate_stream(chat_id):
     app = current_app._get_current_object()
     rp_model = settings.rp_model
     max_response_tokens = settings.max_response_tokens or 2048
+    temperature = settings.temperature if settings.temperature is not None else 0.8
+    top_p = settings.top_p
     chat_id_val = chat.id
     user_id_val = user.id
     chat_title = chat.title
     char_first_message = character.first_message or ''
+    # Язык системного промпта фиксируем ДО старта стрима: внутри генератора
+    # нет запроса, а значит cookie/Accept-Language недоступны.
+    prompt_lang = get_locale()
     token_limit_enabled = bool(current_app.config.get('TOKEN_LIMIT_ENABLED', False))
     last_msg = Message.query.filter_by(chat_id=chat.id).order_by(
         Message.created_at.desc(), Message.id.desc()).first()
@@ -298,12 +486,14 @@ def generate_stream(chat_id):
                                     max_response_tokens, chat_id_val,
                                     user_id_val, chat_title, char_first_message,
                                     client_disconnected, token_limit_enabled,
-                                    pending_user_tokens)
+                                    pending_user_tokens, prompt_lang,
+                                    temperature, top_p)
 
     def _stream_body(app, task_id, llm_messages, rp_model, max_response_tokens,
                      chat_id_val, user_id_val, chat_title, char_first_message,
                      client_disconnected=None, token_limit_enabled=False,
-                     pending_user_tokens=0):
+                     pending_user_tokens=0, prompt_lang=None,
+                     temperature=0.8, top_p=None):
         ready_event, cancel_flag = generation_queue.enqueue(task_id)
         full_response = ''
         saved = False
@@ -317,27 +507,39 @@ def generate_stream(chat_id):
                 return False
 
         def persist(cancelled):
-            """Сохраняет ответ (в т.ч. частичный) ровно один раз."""
+            """Сохраняет ответ (в т.ч. частичный) ровно один раз.
+
+            Если последняя реплика — ответ бота на реплику игрока, новый
+            ответ становится ВАРИАНТОМ (свайп «◀ 2/3 ▶»): сам прежний
+            ответ остаётся в базе, а вариант хранит variant_of = base_id.
+            """
             nonlocal saved
             if saved or not full_response:
                 return None
+            variant_of = None
+            previous = Message.query.filter_by(chat_id=chat_id_val).order_by(
+                Message.created_at.asc(), Message.id.asc()).all()
+            group = _variant_group_of_last(previous)
+            if group is not None:
+                variant_of = group[0]
             bot_msg = Message(
                 chat_id=chat_id_val,
                 role='assistant',
                 content=full_response,
                 is_cancelled=cancelled,
+                variant_of=variant_of,
             )
             db.session.add(bot_msg)
             chat_obj = db.session.get(Chat, chat_id_val)
             if chat_obj:
-                chat_obj.updated_at = datetime.utcnow()
+                chat_obj.updated_at = utcnow()
             db.session.commit()
             if token_limit_enabled:
                 user_obj = db.session.get(User, user_id_val)
                 if user_obj:
                     user_obj.use_tokens(pending_user_tokens + estimate_tokens(full_response))
             saved = True
-            return {'message_id': bot_msg.id, 'created_at': bot_msg.created_at.isoformat()}
+            return {'message_id': bot_msg.id, 'created_at': iso_utc(bot_msg.created_at)}
 
         try:
             position = generation_queue.get_position(task_id)
@@ -359,8 +561,12 @@ def generate_stream(chat_id):
                 yield f"data: {json.dumps({'cancelled': True}, ensure_ascii=False)}\n\n"
                 return
 
+            # Новый вариант ответа должен стать «последним» в порядке
+            # (created_at, id): при совпадении времени решает более
+            # крупный id — новые сообщения получают id больше.
             completion = stream_chat_completion(
-                llm_messages, rp_model, cancel_flag, max_tokens=max_response_tokens)
+                llm_messages, rp_model, cancel_flag, max_tokens=max_response_tokens,
+                temperature=temperature, top_p=top_p)
             try:
                 for chunk in completion:
                     if cancel_flag.is_set():
@@ -389,7 +595,9 @@ def generate_stream(chat_id):
             if info:
                 # cancelled в done: клиент сразу показывает бейдж «прервано»,
                 # не дожидаясь перезагрузки страницы.
-                done_event = {'done': True, 'cancelled': cancel_flag.is_set(), **info}
+                done_event = {'done': True, 'cancelled': cancel_flag.is_set(),
+                              'variant': _resolve_variant_group(chat_id_val),
+                              **info}
                 yield f"data: {json.dumps(done_event, ensure_ascii=False)}\n\n"
 
                 # Генерируем название чата если нужно
@@ -405,7 +613,8 @@ def generate_stream(chat_id):
                             title = generate_chat_title(
                                 user_msg.content[:200],
                                 bot_first[:200],
-                                rp_model
+                                rp_model,
+                                lang=prompt_lang,
                             )
                             if title:
                                 chat_obj2 = db.session.get(Chat, chat_id_val)
@@ -496,7 +705,7 @@ def edit_message(message_id):
     if len(new_content) > MAX_MESSAGE_LENGTH:
         return jsonify({'error': t('error.message_too_long')}), 400
 
-    chat.updated_at = datetime.utcnow()
+    chat.updated_at = utcnow()
     message.content = new_content
     db.session.commit()
 
@@ -517,7 +726,7 @@ def delete_message(message_id):
     message, chat = _load_message(message_id)
 
     db.session.delete(message)
-    chat.updated_at = datetime.utcnow()
+    chat.updated_at = utcnow()
     db.session.commit()
 
     return jsonify({'success': True})
@@ -526,6 +735,18 @@ def delete_message(message_id):
 @chat_bp.route('/regenerate/<int:chat_id>', methods=['POST'])
 @login_required
 def regenerate_last(chat_id):
+    """Готовит регенерацию последнего ответа — без удаления истории.
+
+    Начиная с этапа 5 плана старый ответ НЕ удаляется: он становится
+    основным вариантом (variant_of = NULL), а новая генерация добавит
+    вариант с variant_of = <id основного>. Если последнее сообщение —
+    реплика игрока (генерация не удалась), просто начинаем генерацию.
+
+    Ответ содержит:
+    - deleted_message_id — id основного варианта, который сейчас виден
+      (для обратной совместимости старый ключ сохранён);
+    - variant_base_id / variant_count — группа вариантов для свайпов.
+    """
     denied = ban_guard()
     if denied:
         return denied
@@ -534,22 +755,34 @@ def regenerate_last(chat_id):
     if not current_user.check_token_limit():
         return jsonify({'error': t('error.token_limit')}), 429
 
+    settings = SiteSettings.get_settings()
+    if not settings.rp_model:
+        return jsonify({'error': t('error.model_not_selected')}), 400
+
     messages = Message.query.filter_by(chat_id=chat_id).order_by(
         Message.created_at.asc(), Message.id.asc()).all()
     if not messages or not any(msg.role == 'user' for msg in messages):
         return jsonify({'error': t('error.send_message_first')}), 400
 
     last = messages[-1]
-    deleted_id = None
     if last.role == 'assistant':
-        deleted_id = last.id
-        db.session.delete(last)
-        chat.updated_at = datetime.utcnow()
+        # Приветствие (ответ без реплики игрока перед ним) не трогаем.
+        if _variant_group_of_last(messages) is None:
+            return jsonify({'error': t('error.cannot_regenerate')}), 400
+        base_id = _active_variant_base(chat_id) or last.id
+        chat.updated_at = utcnow()
         db.session.commit()
-    elif last.role != 'user':
+        swipe = _resolve_variant_group(chat_id)
+        return jsonify({
+            'success': True,
+            'deleted_message_id': last.id,
+            'variant_base_id': base_id,
+            'variant_count': swipe['count'] if swipe else 1,
+        })
+    if last.role != 'user':
         return jsonify({'error': t('error.cannot_regenerate')}), 400
 
-    return jsonify({'success': True, 'deleted_message_id': deleted_id})
+    return jsonify({'success': True, 'deleted_message_id': None})
 
 
 @chat_bp.route('/messages/<int:chat_id>')
@@ -559,6 +792,7 @@ def get_messages(chat_id):
     messages = Message.query.filter_by(chat_id=chat.id).order_by(
         Message.created_at.asc(), Message.id.asc()).all()
 
+    active = {m.id for m in active_variant_messages(messages)}
     result = []
     for msg in messages:
         result.append({
@@ -568,7 +802,9 @@ def get_messages(chat_id):
             'rating': msg.rating,
             'is_cancelled': msg.is_cancelled,
             'is_greeting': msg.is_greeting,
-            'created_at': msg.created_at.isoformat()
+            'variant_of': msg.variant_of,
+            'active': msg.id in active,
+            'created_at': iso_utc(msg.created_at)
         })
 
     return jsonify(result)
@@ -588,14 +824,15 @@ def search_chats(character_id):
         chats = chats.filter(Chat.title.ilike(f'%{escape_like(query)}%', escape='\\'))
 
     chats = chats.order_by(Chat.updated_at.desc()).all()
+    counts = chat_message_count_map(c.id for c in chats)
 
     result = []
     for chat in chats:
         result.append({
             'id': chat.id,
             'title': chat.title or t('chat.default_title', id=chat.id),
-            'message_count': chat.message_count,
-            'updated_at': chat.updated_at.isoformat() if chat.updated_at else ''
+            'message_count': counts.get(chat.id, 0),
+            'updated_at': iso_utc(chat.updated_at),
         })
 
     return jsonify(result)

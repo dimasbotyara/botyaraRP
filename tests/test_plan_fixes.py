@@ -1,7 +1,7 @@
 """Regression tests for backup preferences and literal LIKE searches."""
+import json
 import os
 import zipfile
-import json
 
 from flask import g
 

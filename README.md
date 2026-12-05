@@ -4,6 +4,8 @@
 
 # 🎭 botyaraRP
 
+[![Tests](https://github.com/dimasbotyara/botyaraRP/actions/workflows/tests.yml/badge.svg)](https://github.com/dimasbotyara/botyaraRP/actions/workflows/tests.yml) ![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white) ![Flask](https://img.shields.io/badge/flask-3.1-000000?logo=flask&logoColor=white) ![SQLite](https://img.shields.io/badge/sqlite-3-003B57?logo=sqlite&logoColor=white) ![Playwright](https://img.shields.io/badge/e2e-playwright-2EAD33?logo=playwright&logoColor=white) ![Themes](https://img.shields.io/badge/themes-8-cba6f7) ![i18n](https://img.shields.io/badge/i18n-ru%20%7C%20en-89b4fa)
+
 A web app for roleplaying with AI characters through a local LM Studio API. Create characters, run multiple chats, customize the interface, rate messages, and manage site settings.
 
 > 🌍 The interface is available in **Russian** and **English** with automatic detection from the browser locale. You can switch the language at any time in the settings overlay.
@@ -11,11 +13,13 @@ A web app for roleplaying with AI characters through a local LM Studio API. Crea
 ## ✨ Features
 
 - 🎭 **Characters** — avatars, first message, behavior prompt, appearance, private characters
-- 💬 **Chats** — streaming replies, generation queue, stop & regenerate, message editing
+- 💬 **Chats** — streaming replies, generation queue, stop & regenerate, response variants (`◀ 1/3 ▶`), context-usage meter, message editing
+- 🎴 **Character cards** — export to Tavern V2 JSON/PNG and import cards from other apps; `{{char}}`/`{{user}}` placeholders in prompts and greetings`
 - 👍 **Ratings** — likes and dislikes with a characters leaderboard
 - 🎨 **Customization** — 8 color themes (Catppuccin Mocha/Latte, Gruvbox Dark/Light, Dracula, Nord, Tokyo Night, Rosé Pine) and 14 adaptive accent colors
 - 🌐 **Localization** — RU/EN with browser-locale auto-detection
 - 🪟 **Settings overlay** — the panel opens over the current screen; the background is blurred, click outside or press Esc to close
+- 🎛️ **Generation settings** — Temperature and Top-P adjustable in the admin panel
 - 👑 **Admin panel** — users, bans, logs, backups, model settings
 - 🔐 **Security** — CSRF everywhere, login rate limits, POST-only logout, IP/account bans
 
@@ -127,7 +131,7 @@ Styles are split by component (audit item 51): `static/css/tokens.css` (palette 
 
 Run backend regression tests with `python -m unittest discover -s tests -v`. They use temporary databases and a stubbed model, not a real LM Studio server. The markdown renderer's XSS tests run on Node (`node tests/test_markdown.js`) and are also invoked by the unittest suite when Node is available.
 
-`tests/test_i18n.py` covers locale resolution (cookie → account → `Accept-Language`), RU/EN dictionary parity, plural forms and the settings overlay markup.
+`tests/test_i18n.py` covers locale resolution (cookie → account → `Accept-Language`), RU/EN dictionary parity, plural forms and the settings overlay markup. `tests/test_stage5.py` covers the roadmap stages 2–5: localized system prompts, SQLite PRAGMAs and indexes, grouped counters, response variants, the context meter, sampling settings, `{{char}}`/`{{user}}` placeholders, character-card import/export, static-asset cache-busting and extended backups.
 
 For a manual end-to-end check without a real model, start the stub `python tests/fake_lm_studio.py 12345` and point the admin settings at `127.0.0.1:12345`.
 
@@ -139,7 +143,7 @@ npx playwright install chromium   # browsers are only needed for e2e
 npm run e2e                       # the app is started automatically (seed data + LM Studio stub)
 ```
 
-Specs live in `tests/e2e/specs/` (login, main page, chat with streaming and cancellation, settings overlay and themes, RU/EN switching, admin) and run in two projects: desktop and mobile. Screenshots are compared against committed baselines (`toHaveScreenshot`); while a baseline is missing the test attaches the screenshot to the report instead of failing. Create baselines with `npm run e2e:update` and commit them. CI (`Tests / e2e`) installs browsers automatically and uploads the report as an artifact.
+Specs live in `tests/e2e/specs/` (login, main page, chat with streaming, cancellation, variants and the context meter, character cards, settings overlay and themes, RU/EN switching, admin) and run in two projects: desktop and mobile. Screenshots are compared against committed baselines (`toHaveScreenshot`); while a baseline is missing the test attaches the screenshot to the report instead of failing. Create baselines with `npm run e2e:update` and commit them. CI (`Tests / e2e`) installs browsers automatically and uploads the report as an artifact.
 
 ## Local assets
 

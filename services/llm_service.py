@@ -4,8 +4,9 @@ import threading
 import requests
 from flask import current_app, has_app_context
 
-from i18n import t
+from i18n import get_locale, t, translate
 from models import SiteSettings
+from services.placeholders import apply_placeholders
 
 
 class LLMError(Exception):
@@ -58,7 +59,77 @@ def estimate_tokens(text):
     return max(1, len(text) // 2)
 
 
-def build_messages(chat, user, character, settings):
+# Сколько токенов нужно на один ход игрока: с запасом на префикс чата,
+# служебные токены и разметку ролей поверх оценки по длине текста.
+TURN_OVERHEAD_TOKENS = 16
+MIN_CONTEXT_FOR_A_TURN = 64
+
+
+def estimate_context_usage(chat, character, settings):
+    """Сколько контекста занято и сколько останется после нового хода.
+
+    Считает так же, как build_messages: системный промпт (включая
+    первое сообщение персонажа) + история без приветствия и невыбранных
+    вариантов, обрезанная с конца по бюджету. Возвращает словарь для
+    индикатора заполнения контекста в чате:
+
+        context_size, used (system+history), history_tokens,
+        system_tokens, max_response_tokens, left (сколько останется в
+        истории после добавления хода «среднего» пользователя).
+
+    Оценка приблизительная (как и сам бюджет в build_messages), но
+    достаточная, чтобы игрок увидел приближение к вытеснению истории.
+    """
+    from models import Message
+
+    # Человекочитаемые языковые метки не зависят от языка: индикатор
+    # важнее точного совпадения с системным промптом. Берём русский
+    # шаблон длиннее — оценка будет консервативной (с запасом).
+    tr = lambda key, **params: translate('ru', key, **params)  # noqa: E731
+    parts = []
+    if settings.global_system_prompt:
+        parts.append(settings.global_system_prompt)
+    if character.behavior:
+        parts.append(tr('prompt.role_with_behavior', name=character.name, behavior=character.behavior))
+    else:
+        parts.append(tr('prompt.role', name=character.name))
+    if character.appearance:
+        parts.append(tr('prompt.appearance', appearance=character.appearance))
+    if character.first_message:
+        parts.append(tr('prompt.first_message', message=character.first_message))
+    parts.append(tr('prompt.reply_language'))
+    system_tokens = estimate_tokens('\n\n'.join(parts))
+
+    context_size = settings.context_size or 8000
+    max_response = settings.max_response_tokens or 2048
+    available = context_size - max_response - system_tokens
+
+    all_messages = Message.query.filter_by(chat_id=chat.id).order_by(
+        Message.created_at.asc(), Message.id.asc()).all()
+    all_messages = active_variant_messages(all_messages)
+    history_tokens = 0
+    if available > 0:
+        for msg in reversed(all_messages):
+            if msg.role == 'system' or msg.is_greeting:
+                continue
+            tokens = estimate_tokens(msg.content)
+            if history_tokens + tokens > available:
+                break
+            history_tokens += tokens
+
+    turn = TURN_OVERHEAD_TOKENS + 20  # ~40 символов среднего сообщения
+    left = max(0, available - history_tokens - turn)
+    return {
+        'context_size': context_size,
+        'system_tokens': system_tokens,
+        'history_tokens': history_tokens,
+        'used': system_tokens + history_tokens,
+        'max_response_tokens': max_response,
+        'left': left,
+    }
+
+
+def build_messages(chat, user, character, settings, lang=None):
     """
     Собирает массив сообщений для LM Studio.
 
@@ -66,39 +137,53 @@ def build_messages(chat, user, character, settings):
     резервом под ответ модели (max_response_tokens) — аудит п. 22.
     Роли строго чередуются user/assistant после system; первое
     сообщение после system — user.
+
+    Язык системного промпта: параметр ``lang`` (фоновая генерация берёт
+    язык пользователя заранее) или язык текущего запроса. Шаблоны
+    живут в i18n.py — раньше склейки были жёстко на русском и сбивали
+    небольшие модели в англоязычных диалогах.
     """
     from models import Message
+
+    tr = lambda key, **params: translate(lang or get_locale(), key, **params)  # noqa: E731
+    # {{char}}/{{user}} в пользовательских текстах (план, этап 5).
+    user_name = user.get_display_name() if user.show_name_to_ai else ''
+    fill = lambda text: apply_placeholders(text, character.name, user_name)  # noqa: E731
 
     # === Собираем системный промпт ===
     system_parts = []
 
     # 1. Глобальный системный промпт
     if settings.global_system_prompt:
-        system_parts.append(settings.global_system_prompt)
+        system_parts.append(fill(settings.global_system_prompt))
 
     # 2. Персонализация пользователя
     if user.personalization:
-        system_parts.append(f"Предпочтения пользователя по стилю общения: {user.personalization}")
+        system_parts.append(tr('prompt.user_preferences', preferences=fill(user.personalization)))
 
     # 3. Промпт персонажа
     if character.behavior:
-        system_parts.append(f"Ты играешь роль персонажа по имени {character.name}. {character.behavior}")
+        system_parts.append(tr('prompt.role_with_behavior', name=character.name,
+                               behavior=fill(character.behavior)))
     else:
-        system_parts.append(f"Ты играешь роль персонажа по имени {character.name}.")
+        system_parts.append(tr('prompt.role', name=character.name))
 
     # 4. Внешность персонажа
     if character.appearance:
-        system_parts.append(f"Твоя внешность: {character.appearance}")
+        system_parts.append(tr('prompt.appearance', appearance=fill(character.appearance)))
 
     # 5. Имя пользователя
     if user.show_name_to_ai:
-        display_name = user.get_display_name()
-        system_parts.append(f"Имя собеседника: {display_name}")
+        system_parts.append(tr('prompt.user_name', name=user_name))
 
     # 6. Первое сообщение персонажа — встраиваем в системный промпт
     #    чтобы не нарушать чередование ролей
     if character.first_message:
-        system_parts.append(f"Твоё первое сообщение при начале разговора было: \"{character.first_message}\"")
+        system_parts.append(tr('prompt.first_message', message=fill(character.first_message)))
+
+    # 7. Язык ответа: явное указание помогает маленьким моделям не
+    #    «сползать» на язык системного промпта.
+    system_parts.append(tr('prompt.reply_language'))
 
     system_prompt = "\n\n".join(system_parts)
 
@@ -108,13 +193,18 @@ def build_messages(chat, user, character, settings):
     response_reserve = settings.max_response_tokens or 2048
     available_tokens = context_size - response_reserve - system_tokens
     if available_tokens <= 0:
-        raise ValueError(t(
+        raise ValueError(tr(
             'error.prompt_too_long',
             system=system_tokens, context=context_size, reserve=response_reserve))
 
     # === Собираем историю чата ===
     all_messages = Message.query.filter_by(chat_id=chat.id).order_by(
         Message.created_at.asc(), Message.id.asc()).all()
+
+    # Лишние варианты ответа (свайпы) в контекст не попадают — только
+    # выбранный пользователем вариант (у остальных тот же created_at,
+    # поэтому порядок выбора определяет активный).
+    all_messages = active_variant_messages(all_messages)
 
     # Приветствие пропускаем по явному флагу (аудит п. 24): оно уже в
     # системном промпте. Для старых записей без флага — только самая
@@ -153,6 +243,24 @@ def build_messages(chat, user, character, settings):
     return messages, total_tokens + system_tokens
 
 
+def active_variant_messages(messages):
+    """Убирает из истории невыбранные варианты ответа (свайпы).
+
+    Сообщения отсортированы по (created_at, id), поэтому активный вариант
+    группы — последний: он и остаётся. В группу входят основной ответ
+    (variant_of = NULL, id = base) и все варианты, ссылающиеся на него,
+    — в историю попадает ровно одно сообщение группы. Сами варианты в
+    базе не удаляются: пользователь переключается между ними стрелками.
+    """
+    def base_of(msg):
+        return msg.variant_of if msg.variant_of is not None else msg.id
+
+    last_in_group = {}
+    for msg in messages:
+        last_in_group[base_of(msg)] = msg.id
+    return [msg for msg in messages if last_in_group[base_of(msg)] == msg.id]
+
+
 def fix_role_alternation(history):
     """
     Гарантирует строгое чередование user/assistant без искусственных
@@ -183,7 +291,8 @@ def fix_role_alternation(history):
     return merged
 
 
-def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048):
+def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048,
+                           temperature=0.8, top_p=None):
     """
     Потоковая генерация через LM Studio API.
 
@@ -193,6 +302,9 @@ def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048):
     Отмена (аудит п. 12): отдельный watcher закрывает HTTP-соединение,
     как только выставлен cancel_flag, не дожидаясь следующей строки
     или таймаута чтения.
+
+    temperature/top_p — параметры сэмплинга из настроек сайта (план,
+    этап 5); top_p=None означает «отдать решение серверу LM Studio».
     """
     base_url = get_lm_studio_base_url()
     connect_timeout, read_timeout = _timeouts()
@@ -201,9 +313,11 @@ def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048):
         "model": model,
         "messages": messages,
         "stream": True,
-        "temperature": 0.8,
+        "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    if top_p is not None:
+        payload["top_p"] = top_p
 
     response = None
     watcher_stop = threading.Event()
@@ -271,21 +385,17 @@ def stream_chat_completion(messages, model, cancel_flag=None, max_tokens=2048):
                 pass
 
 
-def generate_chat_title(first_user_message, first_bot_message, model):
-    """Генерирует название чата."""
+def generate_chat_title(first_user_message, first_bot_message, model, lang=None):
+    """Генерирует название чата на языке пользователя (i18n, prompt.*)."""
     base_url = get_lm_studio_base_url()
     connect_timeout, _ = _timeouts()
 
     messages = [
         {
             "role": "user",
-            "content": (
-                "Ты генератор названий. Придумай ОДНО короткое название (2-4 слова) для ролплей-чата. "
-                "Отвечай ТОЛЬКО названием. Без кавычек, без пояснений, без нумерации. "
-                "Язык — такой же как в диалоге.\n\n"
-                f"Бот сказал: {first_bot_message[:150]}\n"
-                f"Пользователь ответил: {first_user_message[:150]}\n\n"
-                "Название:"
+            "content": translate(
+                lang or get_locale(), 'prompt.title_request',
+                bot=first_bot_message[:150], user=first_user_message[:150],
             )
         }
     ]

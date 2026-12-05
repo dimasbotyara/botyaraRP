@@ -6,7 +6,22 @@
     <div class="page-header">
         <a href="{{ url_for('main.index') }}" class="btn btn-secondary">{{ t('common.back') }}</a>
         <h1>{{ t('character.heading.edit' if editing else 'character.heading.create') }}</h1>
+        {% if editing and character %}
+        <div class="character-card-actions">
+            <a href="{{ url_for('character.export_card', character_id=character.id) }}"
+               class="btn btn-secondary btn-sm" title="{{ t('card.export_json') }}">
+                <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#download"></use></svg>
+                {{ t('card.export_json') }}
+            </a>
+            <a href="{{ url_for('character.export_card_png', character_id=character.id) }}"
+               class="btn btn-secondary btn-sm" title="Tavern PNG">PNG</a>
+        </div>
+        {% endif %}
     </div>
+    {% if not editing %}
+    <p class="form-hint character-card-hint">{{ t('character.placeholder_hint') }}
+        <a href="{{ url_for('character.import_card') }}">{{ t('card.import_submit') }}</a></p>
+    {% endif %}
 
     <form method="POST" enctype="multipart/form-data" class="character-form" id="character-form">
         {{ form.hidden_tag() }}
@@ -22,7 +37,7 @@
                          id="avatar-preview">
                     {% else %}
                     <div class="avatar-preview avatar-placeholder" id="avatar-preview">
-                        <svg class="nf nf-lg nf-accent" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#camera"></use></svg>
+                        <svg class="nf nf-lg nf-accent" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#camera"></use></svg>
                         <span class="avatar-hint">{{ t('character.avatar_hint') }}</span>
                     </div>
                     {% endif %}
