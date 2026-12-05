@@ -30,6 +30,24 @@ class StreamPersistenceTests(AppTestCase):
         self.set_model()
         self.login('alice')
 
+    def test_generation_logs_timings_without_chat_content(self):
+        def fake_stream(messages, model, cancel_flag=None, max_tokens=2048, **kwargs):
+            yield 'PRIVATE_MODEL_REPLY'
+
+        with patch('routes.chat.stream_chat_completion', fake_stream), \
+             patch.object(self.app.logger, 'info') as info_log:
+            response = self.client.get(f'/chat/generate/{self.chat_id}', buffered=True)
+
+        logs = repr(info_log.call_args_list)
+        self.assertIn('generation_queued task_ref=', logs)
+        self.assertIn('generation_started task_ref=', logs)
+        self.assertIn('queue_wait_ms=', logs)
+        self.assertIn('generation_ms=', logs)
+        self.assertIn("'completed'", logs)
+        self.assertNotIn('Hello', logs)
+        self.assertNotIn('PRIVATE_MODEL_REPLY', logs)
+        self.assertIn('PRIVATE_MODEL_REPLY', response.get_data(as_text=True))
+
     def test_partial_response_saved_on_client_disconnect(self):
         def slow_stream(messages, model, cancel_flag=None, max_tokens=2048, **kwargs):
             yield 'Partial answer'

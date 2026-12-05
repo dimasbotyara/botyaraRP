@@ -1,4 +1,5 @@
 import json
+import time
 import uuid
 
 from flask import Blueprint, Response, current_app, jsonify, redirect, render_template, request, url_for
@@ -494,11 +495,21 @@ def generate_stream(chat_id):
                      client_disconnected=None, token_limit_enabled=False,
                      pending_user_tokens=0, prompt_lang=None,
                      temperature=0.8, top_p=None):
+        enqueued_at = time.monotonic()
+        # Внутренний queue key включает user/chat id для отмены по префиксу.
+        # В логах используем только случайный суффикс, без идентификаторов.
+        task_ref = task_id.rsplit('_', 1)[-1]
         ready_event, cancel_flag = generation_queue.enqueue(task_id)
         full_response = ''
         saved = False
         disconnected = False
         completion = None
+        generation_started_at = None
+        llm_finished_at = None
+        outcome = 'unknown'
+        error_type = None
+        app.logger.info('generation_queued task_ref=%s position=%s',
+                        task_ref, generation_queue.get_position(task_id))
 
         def is_disconnected():
             try:
@@ -548,9 +559,11 @@ def generate_stream(chat_id):
 
             while not ready_event.is_set():
                 if cancel_flag.is_set():
+                    outcome = 'cancelled'
                     yield f"data: {json.dumps({'cancelled': True}, ensure_ascii=False)}\n\n"
                     return
                 if is_disconnected():
+                    outcome = 'disconnected'
                     return
                 position = generation_queue.get_position(task_id)
                 if position > 0:
@@ -558,8 +571,13 @@ def generate_stream(chat_id):
                 ready_event.wait(timeout=1)
 
             if cancel_flag.is_set():
+                outcome = 'cancelled'
                 yield f"data: {json.dumps({'cancelled': True}, ensure_ascii=False)}\n\n"
                 return
+
+            generation_started_at = time.monotonic()
+            app.logger.info('generation_started task_ref=%s queue_wait_ms=%d',
+                            task_ref, round((generation_started_at - enqueued_at) * 1000))
 
             # Новый вариант ответа должен стать «последним» в порядке
             # (created_at, id): при совпадении времени решает более
@@ -581,17 +599,22 @@ def generate_stream(chat_id):
                     yield f"data: {json.dumps({'chunk': chunk}, ensure_ascii=False)}\n\n"
             finally:
                 completion.close()
+                llm_finished_at = time.monotonic()
 
             if disconnected:
+                outcome = 'disconnected'
                 persist(True)
                 return
 
             if cancel_flag.is_set():
+                outcome = 'cancelled'
                 marker = '\n\n' + t('chat.cancelled_markdown')
                 full_response += marker
                 yield f"data: {json.dumps({'chunk': marker}, ensure_ascii=False)}\n\n"
 
             info = persist(cancel_flag.is_set())
+            if outcome == 'unknown':
+                outcome = 'cancelled' if cancel_flag.is_set() else 'completed'
             if info:
                 # cancelled в done: клиент сразу показывает бейдж «прервано»,
                 # не дожидаясь перезагрузки страницы.
@@ -623,24 +646,47 @@ def generate_stream(chat_id):
                                     db.session.commit()
                                 yield f"data: {json.dumps({'new_title': title}, ensure_ascii=False)}\n\n"
                         except Exception as e:
-                            app.logger.warning('%s: %s', t('error.chat_title_failed'), e)
+                            app.logger.warning(
+                                'chat_title_generation_failed task_ref=%s error_type=%s',
+                                task_ref, type(e).__name__,
+                            )
 
         except LLMError as e:
+            outcome = 'llm_error'
+            error_type = type(e).__name__
             # Структурированная ошибка (аудит п. 25): частичный настоящий
             # ответ сохраняем, текст ошибки в историю не пишем.
             persist(True)
             yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
         except GeneratorExit:
+            outcome = 'disconnected'
             # Клиент отключился (аудит п. 11): останавливаем транспорт и
             # сохраняем то, что успело сгенерироваться.
             cancel_flag.set()
             persist(True)
             raise
         except Exception as e:
-            app.logger.exception(t('error.generation_failed'))
+            outcome = 'error'
+            error_type = type(e).__name__
+            app.logger.error('generation_failed task_ref=%s error_type=%s',
+                             task_ref, error_type)
             persist(True)
             yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
         finally:
+            elapsed_ms = round((time.monotonic() - enqueued_at) * 1000)
+            queue_wait_ms = (
+                round((generation_started_at - enqueued_at) * 1000)
+                if generation_started_at is not None else None
+            )
+            generation_ms = (
+                round(((llm_finished_at or time.monotonic()) - generation_started_at) * 1000)
+                if generation_started_at is not None else None
+            )
+            app.logger.info(
+                'generation_finished task_ref=%s outcome=%s queue_wait_ms=%s '
+                'generation_ms=%s elapsed_ms=%d error_type=%s',
+                task_ref, outcome, queue_wait_ms, generation_ms, elapsed_ms, error_type or '-',
+            )
             generation_queue.dequeue(task_id)
         yield "data: [DONE]\n\n"
 

@@ -3,6 +3,7 @@ import logging
 import os
 
 import click
+import requests as http_requests
 from flask import Flask, g, jsonify, request, url_for
 from flask_login import LoginManager
 from flask_migrate import Migrate, stamp, upgrade
@@ -243,12 +244,64 @@ def create_app():
     # Health-check для развёртывания (аудит п. 53)
     @app.route('/healthz')
     def healthz():
+        # Liveness: процесс Flask отвечает. Проверка зависимостей вынесена
+        # в /readyz, чтобы рестарт-менеджер не перезапускал живой сервис
+        # из-за временной недоступности БД или LM Studio.
+        return jsonify({'status': 'ok'})
+
+    @app.route('/readyz')
+    def readyz():
+        """Проверка готовности обязательных зависимостей.
+
+        LM Studio проверяется только при явной настройке: модель может быть
+        намеренно выключена, а запрос к ней не должен замедлять liveness.
+        """
+        checks = {'database': 'ok', 'queue': 'ok', 'lm_studio': 'skipped'}
+        failures = []
+
         try:
             db.session.execute(text('SELECT 1'))
-            return jsonify({'status': 'ok'})
-        except Exception:
-            logging.getLogger(__name__).exception('Health-check: база недоступна')
-            return jsonify({'status': 'error'}), 503
+        except Exception as e:
+            checks['database'] = 'error'
+            failures.append('database')
+            logging.getLogger(__name__).error(
+                'Readiness check failed component=database error_type=%s', type(e).__name__
+            )
+
+        try:
+            from services.queue_service import generation_queue
+            generation_queue.queue_size()
+        except Exception as e:
+            checks['queue'] = 'error'
+            failures.append('queue')
+            logging.getLogger(__name__).error(
+                'Readiness check failed component=queue error_type=%s', type(e).__name__
+            )
+
+        if app.config.get('READINESS_CHECK_LM_STUDIO', False):
+            try:
+                settings = SiteSettings.get_settings()
+                timeout = max(0.1, float(app.config.get('READINESS_LM_TIMEOUT', 1.0)))
+                response = http_requests.get(
+                    f'http://{settings.lm_studio_host}:{settings.lm_studio_port}/v1/models',
+                    timeout=(timeout, timeout),
+                )
+                if response.status_code == 200:
+                    checks['lm_studio'] = 'ok'
+                else:
+                    checks['lm_studio'] = 'error'
+                    failures.append('lm_studio')
+            except Exception as e:
+                checks['lm_studio'] = 'error'
+                failures.append('lm_studio')
+                logging.getLogger(__name__).warning(
+                    'Readiness check failed component=lm_studio error_type=%s', type(e).__name__
+                )
+
+        return jsonify({
+            'status': 'error' if failures else 'ok',
+            'checks': checks,
+        }), (503 if failures else 200)
 
     # Контекстный процессор: имя сайта берётся из кеша настроек,
     # чтобы не ходить в БД на каждом запросе (аудит п. 46).
