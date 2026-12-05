@@ -1,4 +1,3 @@
-from datetime import datetime
 from urllib.parse import urlsplit
 
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
@@ -9,6 +8,7 @@ from i18n import normalize_language, set_locale_override, t
 from models import Ban, SiteSettings, User, db
 from services.log_service import log_activity
 from services.rate_limit import login_limiter
+from services.timeutils import utcnow
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
 
@@ -27,7 +27,7 @@ def _pick_language_before_login():
 
 def check_ip_ban(ip):
     """Проверяет, забанен ли IP."""
-    now = datetime.utcnow()
+    now = utcnow()
     ban = Ban.query.filter(
         Ban.banned_ip == ip,
         ((Ban.expires_at > now) | (Ban.is_permanent))

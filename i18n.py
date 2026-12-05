@@ -141,6 +141,7 @@ RU = {
     'character.heading.create': 'Создание персонажа',
     'character.heading.edit': 'Редактирование персонажа',
     'character.avatar_alt': 'Аватар',
+    'character.placeholder_hint': 'В полях можно использовать {{char}} (имя персонажа) и {{user}} (ваше имя).',
     'character.avatar_hint': 'Нажмите или перетащите',
     'character.vision_generate': '🔮 Сгенерировать внешность',
     'character.vision_need_avatar': 'Сначала загрузите аватарку',
@@ -209,6 +210,39 @@ RU = {
     'chat.dislike': 'Дизлайк',
     'chat.retry': 'Повторить',
     'chat.cancelled_markdown': '**⚠️ Генерация отменена.**',
+    'chat.variant_prev': 'Предыдущий вариант ответа',
+    'chat.variant_next': 'Следующий вариант ответа',
+    'chat.context_label': 'Контекст',
+    'chat.context_title': 'Сколько окна контекста модели уже занято историей и системным промптом',
+    'chat.context_value': '{used} / {total}',
+    'chat.context_full': 'история скоро начнёт вытесняться',
+
+    # --- Карточки персонажей (экспорт/импорт) ---
+    'card.import_title': 'Импорт карточки — {site}',
+    'card.import_heading': 'Импорт карточки персонажа',
+    'card.import_hint': 'Поддерживаются JSON-карточки Tavern V2 и PNG с метаданными chara.',
+    'card.file_label': 'Файл карточки (.json или .png)',
+    'card.import_submit': 'Импортировать',
+    'card.import_success': 'Карточка импортирована',
+    'card.export_notes': 'Экспортировано из botyaraRP',
+    'card.export_json': 'Скачать JSON',
+
+    # --- Системные промпты LLM (не показываются в интерфейсе) ---
+    'prompt.user_preferences': 'Предпочтения пользователя по стилю общения: {preferences}',
+    'prompt.role': 'Ты играешь роль персонажа по имени {name}.',
+    'prompt.role_with_behavior': 'Ты играешь роль персонажа по имени {name}. {behavior}',
+    'prompt.appearance': 'Твоя внешность: {appearance}',
+    'prompt.user_name': 'Имя собеседника: {name}',
+    'prompt.first_message': 'Твоё первое сообщение при начале разговора было: "{message}"',
+    'prompt.reply_language': 'Всегда отвечай на том же языке, на котором к тебе обращается собеседник.',
+    'prompt.title_request': (
+        'Ты генератор названий. Придумай ОДНО короткое название (2-4 слова) для ролплей-чата. '
+        'Отвечай ТОЛЬКО названием. Без кавычек, без пояснений, без нумерации. '
+        'Язык — такой же как в диалоге.\n\n'
+        'Бот сказал: {bot}\n'
+        'Пользователь ответил: {user}\n\n'
+        'Название:'
+    ),
 
     # --- Настройки (оверлей) ---
     'settings.title': 'Настройки',
@@ -351,6 +385,13 @@ RU = {
     'admin.settings.response_reserve': 'Резерв на ответ модели (токенов)',
     'admin.settings.response_hint': ('Сколько токенов оставить модели на ответ; '
                                      'история обрезается с учётом резерва'),
+    'admin.settings.sampling': 'Генерация',
+    'admin.settings.temperature': 'Temperature',
+    'admin.settings.temperature_hint': ('0 — предсказуемо и строго, 1–2 — смелее и '
+                                        'разнообразнее. Для ролеплея 0.7–1.0.'),
+    'admin.settings.top_p': 'Top-P',
+    'admin.settings.top_p_hint': ('Ядерная выборка (0.01–1). Пусто — параметр '
+                                  'не отправляется в LM Studio.'),
     'admin.settings.not_selected': '-- Не выбрана --',
     'admin.settings.unavailable': '{model} (сохранена, сейчас недоступна)',
     'admin.settings.no_models': ('Модели не найдены. Проверьте, запущен ли LM Studio '
@@ -444,6 +485,12 @@ RU = {
     'error.invalid_action': 'Неверное действие',
     'error.send_message_first': 'Сначала отправьте сообщение персонажу',
     'error.cannot_regenerate': 'Невозможно регенерировать это сообщение',
+    'error.cannot_switch_variant': 'Можно переключать только варианты последнего ответа',
+    'error.card_no_name': 'В карточке нет имени персонажа',
+    'error.card_unreadable': 'Не удалось прочитать файл карточки',
+    'error.card_no_metadata': 'В PNG-карточке нет метаданных персонажа',
+    'error.card_bad_metadata': 'Метаданные карточки повреждены',
+    'error.card_too_big': 'Файл карточки слишком большой (максимум 2 МБ)',
     'error.generation_failed': 'Ошибка генерации',
     'error.chat_title_failed': 'Ошибка генерации названия',
     'error.avatar_too_big': 'Файл слишком большой: максимум 10 МБ.',
@@ -464,6 +511,12 @@ RU = {
     'error.vision_connect': 'Не удалось подключиться к LM Studio',
     'error.vision_timeout': 'Превышено время ожидания',
     'error.runtime': 'Ошибка: {error}',
+
+    # --- Журнал активности (админский лог) ---
+    'log.character_created': 'Создан персонаж: {name}',
+    'log.character_deleted': 'Удалён персонаж: {name}',
+    'log.card_exported': 'Экспортирована карточка: {name}',
+    'log.card_imported': 'Импортирована карточка: {name}',
     'vision.prompt': ('Опиши внешность персонажа на этом изображении на русском языке. '
                       'Опиши подробно: пол, примерный возраст, цвет и длину волос, цвет глаз, '
                       'телосложение, одежду, особые приметы и аксессуары. '
@@ -507,6 +560,8 @@ RU = {
     'forms.default_limit': 'Лимит токенов/час (по умолчанию)',
     'forms.context_size': 'Размер контекста модели (токенов)',
     'forms.response_reserve': 'Резерв на ответ модели (токенов)',
+    'forms.temperature': 'Temperature',
+    'forms.top_p': 'Top-P',
     'forms.ban_username': 'Имя пользователя',
     'forms.ban_ip': 'IP адрес',
     'forms.ban_reason': 'Причина',
@@ -550,6 +605,8 @@ RU = {
     'js.admin_revoked': 'Права администратора сняты',
     'js.confirm_grant_admin': 'Выдать {user} права администратора?',
     'js.confirm_revoke_admin': 'Снять с {user} права администратора?',
+    'js.variant_switched': 'Вариант {index} из {count}',
+    'js.context_full': 'Контекст почти заполнен: {used} из {total} токенов',
 }
 
 EN = {
@@ -660,6 +717,7 @@ EN = {
     'character.heading.create': 'Create character',
     'character.heading.edit': 'Edit character',
     'character.avatar_alt': 'Avatar',
+    'character.placeholder_hint': 'You can use {{char}} (the character name) and {{user}} (your name) in the fields.',
     'character.avatar_hint': 'Click or drag & drop',
     'character.vision_generate': '🔮 Generate appearance',
     'character.vision_need_avatar': 'Upload an avatar first',
@@ -728,6 +786,39 @@ EN = {
     'chat.dislike': 'Dislike',
     'chat.retry': 'Retry',
     'chat.cancelled_markdown': '**⚠️ Generation cancelled.**',
+    'chat.variant_prev': 'Previous response variant',
+    'chat.variant_next': 'Next response variant',
+    'chat.context_label': 'Context',
+    'chat.context_title': 'How much of the model context is already used by the history and the system prompt',
+    'chat.context_value': '{used} / {total}',
+    'chat.context_full': 'the history will start to be trimmed soon',
+
+    # --- Character cards (export/import) ---
+    'card.import_title': 'Import a card — {site}',
+    'card.import_heading': 'Import a character card',
+    'card.import_hint': 'Tavern V2 JSON cards and PNG files with chara metadata are supported.',
+    'card.file_label': 'Card file (.json or .png)',
+    'card.import_submit': 'Import',
+    'card.import_success': 'The card has been imported',
+    'card.export_notes': 'Exported from botyaraRP',
+    'card.export_json': 'Download JSON',
+
+    # --- LLM system prompts (never shown in the UI) ---
+    'prompt.user_preferences': 'The user\'s preferred communication style: {preferences}',
+    'prompt.role': 'You are playing the character named {name}.',
+    'prompt.role_with_behavior': 'You are playing the character named {name}. {behavior}',
+    'prompt.appearance': 'Your appearance: {appearance}',
+    'prompt.user_name': 'The interlocutor\'s name: {name}',
+    'prompt.first_message': 'Your first message at the start of the conversation was: "{message}"',
+    'prompt.reply_language': 'Always reply in the same language the interlocutor uses to you.',
+    'prompt.title_request': (
+        'You are a title generator. Invent ONE short title (2-4 words) for a roleplay chat. '
+        'Reply with the title ONLY. No quotes, no explanations, no numbering. '
+        'Use the same language as the dialogue.\n\n'
+        'The bot said: {bot}\n'
+        'The user replied: {user}\n\n'
+        'Title:'
+    ),
 
     # --- Settings (overlay) ---
     'settings.title': 'Settings',
@@ -866,6 +957,13 @@ EN = {
     'admin.settings.context_hint': 'Context window of the model loaded in LM Studio',
     'admin.settings.response_reserve': 'Response reserve (tokens)',
     'admin.settings.response_hint': 'Tokens reserved for the reply; the history is trimmed accordingly',
+    'admin.settings.sampling': 'Generation',
+    'admin.settings.temperature': 'Temperature',
+    'admin.settings.temperature_hint': ('0 — predictable and strict, 1–2 — bolder and more '
+                                        'varied. For roleplay: 0.7–1.0.'),
+    'admin.settings.top_p': 'Top-P',
+    'admin.settings.top_p_hint': ('Nucleus sampling (0.01–1). Empty — the parameter '
+                                  'is not sent to LM Studio.'),
     'admin.settings.not_selected': '-- Not selected --',
     'admin.settings.unavailable': '{model} (saved, currently unavailable)',
     'admin.settings.no_models': 'No models found. Check that LM Studio is running and Host/Port are correct.',
@@ -957,6 +1055,12 @@ EN = {
     'error.invalid_action': 'Invalid action',
     'error.send_message_first': 'Send a message to the character first',
     'error.cannot_regenerate': 'This message cannot be regenerated',
+    'error.cannot_switch_variant': 'Only the variants of the latest reply can be switched',
+    'error.card_no_name': 'The card has no character name',
+    'error.card_unreadable': 'Could not read the card file',
+    'error.card_no_metadata': 'The PNG card has no character metadata',
+    'error.card_bad_metadata': 'The card metadata is corrupted',
+    'error.card_too_big': 'The card file is too large (2 MB max)',
     'error.generation_failed': 'Generation failed',
     'error.chat_title_failed': 'Failed to generate a title',
     'error.avatar_too_big': 'File is too large: 10 MB max.',
@@ -975,6 +1079,12 @@ EN = {
     'error.vision_connect': 'Could not connect to LM Studio',
     'error.vision_timeout': 'Timed out',
     'error.runtime': 'Error: {error}',
+
+    # --- Activity log (admin journal) ---
+    'log.character_created': 'Character created: {name}',
+    'log.character_deleted': 'Character deleted: {name}',
+    'log.card_exported': 'Card exported: {name}',
+    'log.card_imported': 'Card imported: {name}',
     'vision.prompt': ('Describe the appearance of the character in this image in English. '
                       'Cover in detail: gender, approximate age, hair color and length, eye color, '
                       'build, clothing, distinctive features and accessories. '
@@ -1018,6 +1128,8 @@ EN = {
     'forms.default_limit': 'Token limit per hour (default)',
     'forms.context_size': 'Model context size (tokens)',
     'forms.response_reserve': 'Response reserve (tokens)',
+    'forms.temperature': 'Temperature',
+    'forms.top_p': 'Top-P',
     'forms.ban_username': 'Username',
     'forms.ban_ip': 'IP address',
     'forms.ban_reason': 'Reason',
@@ -1061,6 +1173,8 @@ EN = {
     'js.admin_revoked': 'Admin rights revoked',
     'js.confirm_grant_admin': 'Grant admin rights to {user}?',
     'js.confirm_revoke_admin': 'Revoke admin rights from {user}?',
+    'js.variant_switched': 'Variant {index} of {count}',
+    'js.context_full': 'The context is almost full: {used} of {total} tokens',
 }
 
 TRANSLATIONS = {'ru': RU, 'en': EN}
@@ -1183,9 +1297,13 @@ def _default_language():
     return DEFAULT_LANGUAGE
 
 
-def t(key, **params):
-    """Перевод строки по ключу с подстановкой ``{name}``-плейсхолдеров."""
-    lang = get_locale()
+def translate(lang, key, **params):
+    """Перевод на ЯВНО заданный язык, без обращения к текущему контексту.
+
+    Нужен фоновым задачам и потокам (SSE-генерация, бэкапы), где нет
+    запроса и нельзя положиться на cookie/Accept-Language.
+    """
+    lang = normalize_language(lang) or DEFAULT_LANGUAGE
     text = TRANSLATIONS.get(lang, {}).get(key)
     if text is None:
         text = RU.get(key)
@@ -1197,6 +1315,11 @@ def t(key, **params):
         except (KeyError, IndexError, ValueError):
             pass
     return text
+
+
+def t(key, **params):
+    """Перевод строки по ключу с подстановкой ``{name}``-плейсхолдеров."""
+    return translate(get_locale(), key, **params)
 
 
 def _plural_index(lang, n):
@@ -1227,11 +1350,15 @@ def tn(key, n):
 
 
 def js_translations():
-    """Полный словарь текущего языка для клиентского ``window.I18N``."""
+    """Словарь текущего языка для клиентского ``window.I18N``.
+
+    Ключи ``prompt.*`` — серверные шаблоны системных промптов LLM:
+    они не нужны в браузере и не передаются.
+    """
     lang = get_locale()
     merged = dict(RU)
     merged.update(TRANSLATIONS.get(lang, {}))
-    return merged
+    return {k: v for k, v in merged.items() if not k.startswith('prompt.')}
 
 
 def set_language_cookie(response, lang):

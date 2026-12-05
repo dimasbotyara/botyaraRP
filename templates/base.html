@@ -11,16 +11,16 @@
     <meta name="apple-mobile-web-app-title" content="{{ site_name }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}{{ site_name }}{% endblock %}</title>
-    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fonts.css') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ static_url('favicon.svg') }}">
+    <link rel="stylesheet" href="{{ static_url('fonts/fonts.css') }}">
     {# CSS разбит по компонентам (аудит п. 51). Порядок = порядок каскада,
        прежний монолит style.css разделён без изменения итоговых стилей. #}
     {% for css_file in ['tokens', 'base', 'buttons', 'forms', 'characters', 'chat',
                         'settings', 'leaderboard', 'admin', 'responsive', 'chat-input',
                         'toast', 'typing', 'profile', 'logs', 'components'] %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/' ~ css_file ~ '.css') }}">
+    <link rel="stylesheet" href="{{ static_url('css/' ~ css_file ~ '.css') }}">
     {% endfor %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/icons.css') }}">
+    <link rel="stylesheet" href="{{ static_url('css/icons.css') }}">
     {% if current_user.is_authenticated %}
     <style>
         :root {
@@ -45,24 +45,24 @@
         <div class="nav-right">
             <a href="{{ url_for('main.index') }}" class="nav-link {{ 'nav-link-active' if endpoint == 'main.index' }}"
                {% if endpoint == 'main.index' %}aria-current="page"{% endif %}
-               aria-label="{{ t('nav.home') }}" title="{{ t('nav.home') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#home"></use></svg></a>
+               aria-label="{{ t('nav.home') }}" title="{{ t('nav.home') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#home"></use></svg></a>
             <a href="{{ url_for('leaderboard.index') }}" class="nav-link {{ 'nav-link-active' if endpoint == 'leaderboard.index' }}"
                {% if endpoint == 'leaderboard.index' %}aria-current="page"{% endif %}
-               aria-label="{{ t('nav.leaderboard') }}" title="{{ t('nav.leaderboard') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trophy"></use></svg></a>
+               aria-label="{{ t('nav.leaderboard') }}" title="{{ t('nav.leaderboard') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#trophy"></use></svg></a>
             <button type="button" class="nav-link" id="settings-toggle" onclick="openSettingsPanel()"
                     aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-panel"
-                    aria-label="{{ t('nav.settings') }}" title="{{ t('nav.settings') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#settings"></use></svg></button>
+                    aria-label="{{ t('nav.settings') }}" title="{{ t('nav.settings') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#settings"></use></svg></button>
             {% if current_user.is_admin %}
             <a href="{{ url_for('admin.index') }}" class="nav-link nav-admin {{ 'nav-link-active' if endpoint.startswith('admin.') }}"
                {% if endpoint.startswith('admin.') %}aria-current="page"{% endif %}
-               aria-label="{{ t('nav.admin') }}" title="{{ t('nav.admin') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#crown"></use></svg></a>
+               aria-label="{{ t('nav.admin') }}" title="{{ t('nav.admin') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#crown"></use></svg></a>
             {% endif %}
             <a href="{{ url_for('profile.view', username=current_user.username) }}" class="nav-user nav-user-link"
                {% if endpoint == 'profile.view' %}aria-current="page"{% endif %}
                title="{{ t('nav.profile') }}">{{ current_user.get_display_name() }}</a>
             <form method="POST" action="{{ url_for('auth.logout') }}" class="nav-logout-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="nav-link nav-logout-btn" aria-label="{{ t('nav.logout') }}" title="{{ t('nav.logout') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#logout"></use></svg></button>
+                <button type="submit" class="nav-link nav-logout-btn" aria-label="{{ t('nav.logout') }}" title="{{ t('nav.logout') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#logout"></use></svg></button>
             </form>
         </div>
     </nav>
@@ -88,9 +88,9 @@
     {% include 'settings/panel.html' %}
     {% endif %}
 
-    <script>const ICONS_URL = {{ url_for('static', filename='icons.svg') | tojson }};</script>
-    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+    <script>const ICONS_URL = {{ static_url('icons.svg') | tojson }};</script>
+    <script src="{{ static_url('js/main.js') }}"></script>
+    <script src="{{ static_url('js/settings.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

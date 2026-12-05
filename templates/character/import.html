@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ t('card.import_title', site=site_name) }}{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="page-header">
+        <a href="{{ url_for('main.index') }}" class="btn btn-secondary">{{ t('common.back') }}</a>
+        <h1>{{ t('card.import_heading') }}</h1>
+    </div>
+
+    <p class="form-hint">{{ t('card.import_hint') }}</p>
+
+    <div class="card-import" id="card-import">
+        <div class="form-group">
+            <label for="card-file">{{ t('card.file_label') }}</label>
+            <input type="file" id="card-file" class="form-input" accept=".json,.png,application/json,image/png">
+        </div>
+        <div class="form-actions">
+            <button type="button" class="btn btn-primary" id="card-import-btn" onclick="importCard()" disabled>
+                {{ t('card.import_submit') }}
+            </button>
+            <a href="{{ url_for('character.create') }}" class="btn btn-secondary">{{ t('common.cancel') }}</a>
+        </div>
+        <p class="form-error" id="card-import-error" role="alert" style="display: none;"></p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const cardFile = document.getElementById('card-file');
+const cardBtn = document.getElementById('card-import-btn');
+const cardError = document.getElementById('card-import-error');
+
+cardFile.addEventListener('change', function() {
+    cardBtn.disabled = !this.files.length;
+    cardError.style.display = 'none';
+});
+
+function importCard() {
+    const file = cardFile.files[0];
+    if (!file) return;
+    const data = new FormData();
+    data.append('card', file);
+    cardBtn.disabled = true;
+    fetch('/character/import', { method: 'POST', body: data })
+        .then(async r => {
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.error || t('common.error'));
+            return d;
+        })
+        .then(d => {
+            showToast(t('card.import_success'), 'success');
+            setTimeout(() => { window.location.href = d.redirect; }, 500);
+        })
+        .catch(err => {
+            // После ошибки кнопку возвращаем: карточку можно исправить и повторить.
+            cardBtn.disabled = false;
+            cardError.textContent = err.message;
+            cardError.style.display = 'block';
+        });
+}
+</script>
+{% endblock %}

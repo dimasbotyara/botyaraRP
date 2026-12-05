@@ -3,20 +3,27 @@
 
 {% block nav_left %}
 <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()" aria-label="{{ t('chat.sidebar_toggle_aria') }}" aria-expanded="false" aria-controls="chat-sidebar">
-    <svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#menu"></use></svg>
+    <svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#menu"></use></svg>
 </button>
 <a href="{{ url_for('main.index') }}" class="nav-brand">{{ site_name }}</a>
 {% endblock %}
 
 {% block content %}
-<div class="chat-layout">
+{# Конфигурация чата — в data-атрибутах (план, этап 4): inline-скрипт
+   вынесен в static/js/chat.js и кэшируется браузером. #}
+<div class="chat-layout"
+     data-character-id="{{ character.id }}"
+     data-active-chat-id="{{ active_chat.id if active_chat else '' }}"
+     data-character-name="{{ character.name }}"
+     data-site-name="{{ site_name }}"
+     data-character-avatar="{{ character.avatar_filename or '' }}">
     <aside class="chat-sidebar" id="chat-sidebar" aria-label="{{ t('chat.sidebar_aria') }}">
         <div class="sidebar-header">
             <a href="{{ url_for('main.index') }}" class="btn btn-secondary btn-sm btn-full">
-                <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#arrowLeft"></use></svg> {{ t('chat.to_characters') }}
+                <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#arrowLeft"></use></svg> {{ t('chat.to_characters') }}
             </a>
             <button class="btn btn-primary btn-sm btn-full" onclick="createNewChat()" style="margin-top: 0.5rem;">
-                <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#plus"></use></svg> {{ t('chat.new') }}
+                <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#plus"></use></svg> {{ t('chat.new') }}
             </button>
         </div>
 
@@ -32,11 +39,11 @@
                 <a href="{{ url_for('chat.character_chats', character_id=character.id, chat_id=chat_item.id) }}" class="sidebar-chat-link"
                    {% if active_chat and chat_item.id == active_chat.id %}aria-current="page"{% endif %}>
                     <span class="chat-title">{{ chat_item.title or t('chat.default_title', id=chat_item.id) }}</span>
-                    <span class="chat-meta">{{ tn('chat.messages_count', chat_item.message_count) }}</span>
+                    <span class="chat-meta">{{ tn('chat.messages_count', chat_counts.get(chat_item.id, 0)) }}</span>
                 </a>
                 <div class="sidebar-chat-actions">
-                    <button class="btn-icon-tiny" title="{{ t('chat.rename') }}" aria-label="{{ t('chat.rename_aria') }}" onclick="event.preventDefault(); renameChat({{ chat_item.id }})"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#edit"></use></svg></button>
-                    <button class="btn-icon-tiny btn-danger-icon" title="{{ t('common.delete') }}" aria-label="{{ t('chat.delete_aria') }}" onclick="event.preventDefault(); deleteChat({{ chat_item.id }})"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg></button>
+                    <button class="btn-icon-tiny" title="{{ t('chat.rename') }}" aria-label="{{ t('chat.rename_aria') }}" onclick="event.preventDefault(); renameChat({{ chat_item.id }})"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#edit"></use></svg></button>
+                    <button class="btn-icon-tiny btn-danger-icon" title="{{ t('common.delete') }}" aria-label="{{ t('chat.delete_aria') }}" onclick="event.preventDefault(); deleteChat({{ chat_item.id }})"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#trash"></use></svg></button>
                 </div>
             </div>
             {% endfor %}
@@ -66,9 +73,9 @@
                     <div class="message-bubble user-bubble">
                         <div class="message-content" id="msg-content-{{ msg.id }}" data-raw="{{ msg.content }}">{{ msg.content }}</div>
                         <div class="message-actions">
-                            <button class="msg-action-btn" onclick="copyMessage({{ msg.id }})" title="{{ t('chat.copy') }}" aria-label="{{ t('chat.copy_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#copy"></use></svg></button>
-                            <button class="msg-action-btn" onclick="editMessage({{ msg.id }})" title="{{ t('chat.edit') }}" aria-label="{{ t('chat.edit_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#edit"></use></svg></button>
-                            <button class="msg-action-btn msg-action-danger" onclick="deleteMessage({{ msg.id }})" title="{{ t('common.delete') }}" aria-label="{{ t('chat.delete_msg_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg></button>
+                            <button class="msg-action-btn" onclick="copyMessage({{ msg.id }})" title="{{ t('chat.copy') }}" aria-label="{{ t('chat.copy_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#copy"></use></svg></button>
+                            <button class="msg-action-btn" onclick="editMessage({{ msg.id }})" title="{{ t('chat.edit') }}" aria-label="{{ t('chat.edit_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#edit"></use></svg></button>
+                            <button class="msg-action-btn msg-action-danger" onclick="deleteMessage({{ msg.id }})" title="{{ t('common.delete') }}" aria-label="{{ t('chat.delete_msg_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#trash"></use></svg></button>
                         </div>
                         <time class="message-time" data-utc="{{ msg.created_at.isoformat() }}"></time>
                     </div>
@@ -85,16 +92,29 @@
                         {% if msg.is_cancelled %}<span class="message-cancelled-badge" title="{{ t('chat.cancelled_title') }}">{{ t('chat.cancelled_badge') }}</span>{% endif %}
                     </div>
                     <div class="message-bot-body">
+                        {% if swipe and msg.id == swipe.message_id %}
+                        {# Свайпы вариантов ответа (план, этап 5): старые ответы
+                           не удаляются, стрелки листают варианты этого хода. #}
+                        <div class="variant-switcher" data-variant-base="{{ swipe.base_id }}">
+                            <button type="button" class="variant-btn" data-direction="prev"
+                                    title="{{ t('chat.variant_prev') }}" aria-label="{{ t('chat.variant_prev') }}">◀</button>
+                            <span class="variant-counter" aria-live="polite">{{ swipe.index }}/{{ swipe.count }}</span>
+                            <button type="button" class="variant-btn" data-direction="next"
+                                    title="{{ t('chat.variant_next') }}" aria-label="{{ t('chat.variant_next') }}">▶</button>
+                        </div>
+                        {% endif %}
                         <div class="message-content rendered-markdown" id="msg-content-{{ msg.id }}" data-raw="{{ msg.content }}">{{ msg.content }}</div>
                         <div class="message-actions">
-                            <button class="msg-action-btn" onclick="copyMessage({{ msg.id }})" title="{{ t('chat.copy') }}" aria-label="{{ t('chat.copy_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#copy"></use></svg></button>
-                            <button class="msg-action-btn" onclick="editMessage({{ msg.id }})" title="{{ t('chat.edit') }}" aria-label="{{ t('chat.edit_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#edit"></use></svg></button>
-                            <button class="msg-action-btn msg-action-danger" onclick="deleteMessage({{ msg.id }})" title="{{ t('common.delete') }}" aria-label="{{ t('chat.delete_msg_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#trash"></use></svg></button>
-                            <button class="msg-action-btn" onclick="regenerateMessage()" title="{{ t('chat.regenerate') }}" aria-label="{{ t('chat.regenerate_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#refresh"></use></svg></button>
+                            <button class="msg-action-btn" onclick="copyMessage({{ msg.id }})" title="{{ t('chat.copy') }}" aria-label="{{ t('chat.copy_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#copy"></use></svg></button>
+                            <button class="msg-action-btn" onclick="editMessage({{ msg.id }})" title="{{ t('chat.edit') }}" aria-label="{{ t('chat.edit_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#edit"></use></svg></button>
+                            <button class="msg-action-btn msg-action-danger" onclick="deleteMessage({{ msg.id }})" title="{{ t('common.delete') }}" aria-label="{{ t('chat.delete_msg_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#trash"></use></svg></button>
+                            {% if regenerate_message_id and msg.id == regenerate_message_id %}
+                            <button class="msg-action-btn msg-action-regen" onclick="regenerateMessage()" title="{{ t('chat.regenerate') }}" aria-label="{{ t('chat.regenerate_aria') }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#refresh"></use></svg></button>
+                            {% endif %}
                             <div class="rating-buttons">
-                                <button class="msg-action-btn rating-btn {{ 'rating-active' if msg.rating == 1 }}" onclick="rateMessage({{ msg.id }}, 'like')" title="{{ t('chat.like') }}" aria-label="{{ t('chat.like') }}" aria-pressed="{{ 'true' if msg.rating == 1 else 'false' }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#thumbsUp"></use></svg></button>
+                                <button class="msg-action-btn rating-btn {{ 'rating-active' if msg.rating == 1 }}" onclick="rateMessage({{ msg.id }}, 'like')" title="{{ t('chat.like') }}" aria-label="{{ t('chat.like') }}" aria-pressed="{{ 'true' if msg.rating == 1 else 'false' }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#thumbsUp"></use></svg></button>
                                 <span class="rating-value" id="rating-{{ msg.id }}">{{ msg.rating if msg.rating != 0 else '' }}</span>
-                                <button class="msg-action-btn rating-btn {{ 'rating-active' if msg.rating == -1 }}" onclick="rateMessage({{ msg.id }}, 'dislike')" title="{{ t('chat.dislike') }}" aria-label="{{ t('chat.dislike') }}" aria-pressed="{{ 'true' if msg.rating == -1 else 'false' }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#thumbsDown"></use></svg></button>
+                                <button class="msg-action-btn rating-btn {{ 'rating-active' if msg.rating == -1 }}" onclick="rateMessage({{ msg.id }}, 'dislike')" title="{{ t('chat.dislike') }}" aria-label="{{ t('chat.dislike') }}" aria-pressed="{{ 'true' if msg.rating == -1 else 'false' }}"><svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#thumbsDown"></use></svg></button>
                             </div>
                         </div>
                         <time class="message-time" data-utc="{{ msg.created_at.isoformat() }}"></time>
@@ -116,7 +136,7 @@
                 <form method="POST" action="{{ url_for('chat.start_chat', character_id=character.id) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-primary">
-                        <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#chat"></use></svg>
+                        <svg class="nf nf-sm" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#chat"></use></svg>
                         {{ t('chat.start') }}
                     </button>
                 </form>
@@ -126,7 +146,7 @@
 
         <button class="scroll-bottom-btn" id="scroll-bottom-btn" onclick="jumpToBottom()"
                 aria-label="{{ t('chat.scroll_bottom') }}" title="{{ t('chat.down') }}" style="display: none;">
-            <svg class="nf" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#arrowDown"></use></svg>
+            <svg class="nf" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#arrowDown"></use></svg>
         </button>
 
         <div class="queue-indicator" id="queue-indicator" style="display: none;" role="status">
@@ -135,11 +155,19 @@
         </div>
 
         {% if active_chat %}
+        {# Индикатор заполнения контекста модели (план, этап 5): данные
+           подгружает GET /chat/context/<id>, раз в минуту и после ответов. #}
+        <div class="context-meter" id="context-meter" data-chat-id="{{ active_chat.id }}"
+             role="status" title="{{ t('chat.context_title') }}">
+            <span class="context-meter-label">{{ t('chat.context_label') }}</span>
+            <span class="context-meter-bar" aria-hidden="true"><span class="context-meter-fill"></span></span>
+            <span class="context-meter-value"></span>
+        </div>
         <div class="chat-input-area" id="chat-input-area">
             <div class="chat-input-wrapper" id="chat-input-wrapper">
                 <textarea class="chat-input" id="chat-input" rows="1" placeholder="{{ t('chat.input_placeholder') }}" maxlength="10000" aria-label="{{ t('chat.input_aria') }}"></textarea>
                 <button class="chat-send-btn" id="send-btn" onclick="sendMessage()" title="{{ t('chat.send') }}" aria-label="{{ t('chat.send_aria') }}">
-                    <svg class="nf" id="send-icon" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#send"></use></svg>
+                    <svg class="nf" id="send-icon" aria-hidden="true" focusable="false"><use href="{{ static_url('icons.svg') }}#send"></use></svg>
                 </button>
             </div>
         </div>
@@ -151,598 +179,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-const CHARACTER_ID = {{ character.id }};
-const ACTIVE_CHAT_ID = {{ active_chat.id if active_chat else 'null' }};
-const CHARACTER_NAME = {{ character.name | tojson }};
-const SITE_NAME = {{ site_name | tojson }};
-const CHARACTER_AVATAR = {{ (character.avatar_filename or '') | tojson }};
-let isGenerating = false;
-let isSending = false;
-let eventSource = null;
-
-// ============================================================
-// ТЕКСТОВОЕ ПОЛЕ
-// ============================================================
-
-const chatInput = document.getElementById('chat-input');
-const chatMessages = document.getElementById('chat-messages');
-const inputWrapper = document.getElementById('chat-input-wrapper');
-
-function autoResizeInput() {
-    if (!chatInput) return;
-    chatInput.style.height = 'auto';
-    const maxH = 200;
-    let h = Math.min(chatInput.scrollHeight, maxH);
-    chatInput.style.height = h + 'px';
-    chatInput.style.overflowY = h >= maxH ? 'auto' : 'hidden';
-}
-
-if (chatInput) {
-    chatInput.addEventListener('input', autoResizeInput);
-    chatInput.addEventListener('paste', () => setTimeout(autoResizeInput, 10));
-    chatInput.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') {
-            if (e.shiftKey) { setTimeout(autoResizeInput, 10); return; }
-            e.preventDefault();
-            if (!isGenerating && !isSending && chatInput.value.trim()) sendMessage();
-        }
-    });
-    chatInput.addEventListener('focus', () => { inputWrapper.classList.add('input-focused'); setTimeout(() => scrollToBottom(true), 300); });
-    chatInput.addEventListener('blur', () => inputWrapper.classList.remove('input-focused'));
-}
-
-function resetInput() {
-    if (!chatInput) return;
-    chatInput.value = '';
-    chatInput.style.height = 'auto';
-    chatInput.style.overflowY = 'hidden';
-    chatInput.focus();
-}
-
-if (/iPhone|iPad|iPod/.test(navigator.userAgent) && window.visualViewport) {
-    function fixPos() {
-        const a = document.querySelector('.chat-input-area');
-        if (a) { a.style.position='fixed'; a.style.bottom=`${window.innerHeight-window.visualViewport.height-window.visualViewport.offsetTop}px`; a.style.left='0'; a.style.right='0'; }
-    }
-    window.visualViewport.addEventListener('resize', fixPos);
-    window.visualViewport.addEventListener('scroll', fixPos);
-}
-
-// ============================================================
-// СКРОЛЛ (аудит п. 39): автоскролл только если пользователь у низа;
-// кнопка возврата вниз. Время сообщений — в локальной таймзоне.
-// ============================================================
-
-let autoScroll = true;
-const scrollBottomBtn = document.getElementById('scroll-bottom-btn');
-
-function nearBottom() {
-    if (!chatMessages) return true;
-    return chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 80;
-}
-
-if (chatMessages) {
-    chatMessages.addEventListener('scroll', () => {
-        autoScroll = nearBottom();
-        if (scrollBottomBtn) scrollBottomBtn.style.display = autoScroll ? 'none' : 'flex';
-    });
-}
-
-function scrollToBottom(force) {
-    if (!chatMessages) return;
-    if (force || autoScroll) chatMessages.scrollTop = chatMessages.scrollHeight;
-}
-
-function jumpToBottom() {
-    autoScroll = true;
-    if (chatMessages) chatMessages.scrollTo({ top: chatMessages.scrollHeight, behavior: 'smooth' });
-    if (scrollBottomBtn) scrollBottomBtn.style.display = 'none';
-}
-
-function formatMessageTime(iso) {
-    if (!iso) return '';
-    // Серверные даты — UTC без суффикса; добавляем Z для корректной локали.
-    const hasTz = /Z$|[+-]\d{2}:?\d{2}$/.test(iso);
-    const d = new Date(hasTz ? iso : iso + 'Z');
-    if (isNaN(d.getTime())) return '';
-    const today = new Date();
-    const sameDay = d.toDateString() === today.toDateString();
-    const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    return sameDay ? time : d.toLocaleDateString([], { day: '2-digit', month: '2-digit' }) + ' ' + time;
-}
-
-function fillMessageTimes(root) {
-    (root || document).querySelectorAll('time.message-time[data-utc]').forEach(el => {
-        el.textContent = formatMessageTime(el.dataset.utc);
-        el.setAttribute('datetime', el.dataset.utc);
-    });
-}
-
-// ============================================================
-// ШАБЛОНЫ КНОПОК
-// ============================================================
-
-function buildUserActions(msgId) {
-    return `
-        <button class="msg-action-btn" onclick="copyMessage(${msgId})" title="{{ t('chat.copy') }}" aria-label="{{ t('chat.copy_aria') }}">${nfIcon('copy')}</button>
-        <button class="msg-action-btn" onclick="editMessage(${msgId})" title="{{ t('chat.edit') }}" aria-label="{{ t('chat.edit_aria') }}">${nfIcon('edit')}</button>
-        <button class="msg-action-btn msg-action-danger" onclick="deleteMessage(${msgId})" title="{{ t('common.delete') }}" aria-label="{{ t('chat.delete_msg_aria') }}">${nfIcon('trash')}</button>
-    `;
-}
-
-function buildBotActions(msgId) {
-    return `
-        <button class="msg-action-btn" onclick="copyMessage(${msgId})" title="{{ t('chat.copy') }}" aria-label="{{ t('chat.copy_aria') }}">${nfIcon('copy')}</button>
-        <button class="msg-action-btn" onclick="editMessage(${msgId})" title="{{ t('chat.edit') }}" aria-label="{{ t('chat.edit_aria') }}">${nfIcon('edit')}</button>
-        <button class="msg-action-btn msg-action-danger" onclick="deleteMessage(${msgId})" title="{{ t('common.delete') }}" aria-label="{{ t('chat.delete_msg_aria') }}">${nfIcon('trash')}</button>
-        <button class="msg-action-btn" onclick="regenerateMessage()" title="{{ t('chat.regenerate') }}" aria-label="{{ t('chat.regenerate_aria') }}">${nfIcon('refresh')}</button>
-        <div class="rating-buttons">
-            <button class="msg-action-btn rating-btn" onclick="rateMessage(${msgId},'like')" title="{{ t('chat.like') }}" aria-label="{{ t('chat.like') }}" aria-pressed="false">${nfIcon('thumbsUp')}</button>
-            <span class="rating-value" id="rating-${msgId}"></span>
-            <button class="msg-action-btn rating-btn" onclick="rateMessage(${msgId},'dislike')" title="{{ t('chat.dislike') }}" aria-label="{{ t('chat.dislike') }}" aria-pressed="false">${nfIcon('thumbsDown')}</button>
-        </div>
-    `;
-}
-
-function botAvatarHtml() {
-    return CHARACTER_AVATAR
-        ? `<img src="/static/uploads/${encodeURIComponent(CHARACTER_AVATAR)}" alt="" class="message-bot-avatar">`
-        : `<div class="message-bot-avatar message-bot-avatar-placeholder">${escapeHtml((CHARACTER_NAME[0] || "?").toUpperCase())}</div>`;
-}
-
-// ============================================================
-// СООБЩЕНИЯ
-// ============================================================
-
-function appendUserMessage(text) {
-    const div = document.createElement('div');
-    div.className = 'message message-user';
-    div.dataset.messageId = 'temp-user';
-    div.innerHTML = `<div class="message-bubble user-bubble"><div class="message-content"></div><div class="message-actions">${buildUserActions('temp-user')}</div><time class="message-time"></time></div>`;
-    const content = div.querySelector('.message-content');
-    content.textContent = text;
-    content.dataset.raw = text;
-    chatMessages.appendChild(div);
-    scrollToBottom(true);
-}
-
-function showTypingIndicator() {
-    hideTypingIndicator();
-    const div = document.createElement('div');
-    div.className = 'typing-indicator';
-    div.id = 'typing-indicator';
-    div.innerHTML = `
-        ${botAvatarHtml()}
-        <div class="typing-dots" aria-hidden="true">
-            <div class="typing-dot"></div>
-            <div class="typing-dot"></div>
-            <div class="typing-dot"></div>
-        </div>
-        <span class="typing-name">${escapeHtml(t('js.typing', { name: CHARACTER_NAME }))}</span>
-    `;
-    chatMessages.appendChild(div);
-    scrollToBottom();
-}
-
-function hideTypingIndicator() {
-    const el = document.getElementById('typing-indicator');
-    if (el) el.remove();
-}
-
-function appendBotMessageStart() {
-    hideTypingIndicator();
-    const div = document.createElement('div');
-    div.className = 'message message-bot';
-    div.id = 'streaming-message';
-    div.dataset.messageId = 'temp-bot';
-    div.innerHTML = `
-        <div class="message-bot-header">
-            ${botAvatarHtml()}
-            <span class="message-bot-name">${escapeHtml(CHARACTER_NAME)}</span>
-        </div>
-        <div class="message-bot-body">
-            <div class="message-content rendered-markdown" id="streaming-content"></div>
-            <div class="message-actions" id="streaming-actions" style="display:none;">${buildBotActions('temp-bot')}</div>
-            <time class="message-time"></time>
-        </div>`;
-    chatMessages.appendChild(div);
-    scrollToBottom();
-}
-
-function appendSystemMessage(text, withRetry) {
-    const div = document.createElement('div');
-    div.className = 'message message-system';
-    div.setAttribute('role', 'status');
-    const span = document.createElement('span');
-    span.className = 'system-message-text';
-    span.textContent = text;
-    div.appendChild(span);
-    if (withRetry && ACTIVE_CHAT_ID) {
-        const btn = document.createElement('button');
-        btn.className = 'btn btn-sm btn-secondary system-retry-btn';
-        btn.textContent = t('chat.retry');
-        btn.onclick = () => { div.remove(); regenerateMessage(); };
-        div.appendChild(btn);
-    }
-    chatMessages.appendChild(div);
-    scrollToBottom();
-}
-
-// ============================================================
-// ОТПРАВКА И СТРИМИНГ
-// ============================================================
-
-function sendMessage() {
-    if (!ACTIVE_CHAT_ID || !chatInput) return;
-    const text = chatInput.value.trim();
-    if (!text || isGenerating || isSending) return;
-    isSending = true;
-    document.getElementById('send-btn').disabled = true;
-    appendUserMessage(text);
-    resetInput();
-
-    fetch(`/chat/send/${ACTIVE_CHAT_ID}`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:text}) })
-    .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || t('js.send_error')); return d; })
-    .then(data => {
-        if (data.error) throw new Error(data.error);
-        const t = document.querySelector('[data-message-id="temp-user"]');
-        if (t) {
-            t.dataset.messageId = data.message_id;
-            const a = t.querySelector('.message-actions'); if (a) a.innerHTML = buildUserActions(data.message_id);
-            const c = t.querySelector('.message-content'); if (c) c.id = `msg-content-${data.message_id}`;
-            const tm = t.querySelector('time.message-time');
-            if (tm && data.created_at) { tm.dataset.utc = data.created_at; tm.textContent = formatMessageTime(data.created_at); }
-        }
-        isSending = false;
-        document.getElementById('send-btn').disabled = false;
-        startGeneration();
-    })
-    .catch(err => {
-        document.querySelector('[data-message-id="temp-user"]')?.remove();
-        if (!chatInput.value) { chatInput.value = text; autoResizeInput(); }
-        isSending = false;
-        document.getElementById('send-btn').disabled = false;
-        appendSystemMessage(t('js.error_prefix') + err.message);
-    });
-}
-
-function startGeneration() {
-    if (!ACTIVE_CHAT_ID) return;
-    isGenerating = true;
-    updateSendButton();
-    showTypingIndicator();
-    scrollToBottom(true);
-
-    let rawText = '';
-    const qi = document.getElementById('queue-indicator');
-
-    eventSource = new EventSource(`/chat/generate/${ACTIVE_CHAT_ID}`);
-    eventSource.onmessage = function(e) {
-        if (e.data === '[DONE]') { finishGeneration(); refreshSidebar(); return; }
-        try {
-            const d = JSON.parse(e.data);
-            // -1 — «не в очереди», 0 — генерируется; показываем только
-            // положительную позицию (аудит п. 19).
-            if (typeof d.queue_position === 'number' && d.queue_position > 0) {
-                qi.style.display='flex';
-                document.getElementById('queue-text').textContent=t('chat.queue_position', { n: d.queue_position });
-                return;
-            }
-            if (d.chunk) {
-                qi.style.display='none';
-                if (!document.getElementById('streaming-content')) appendBotMessageStart();
-                rawText += d.chunk;
-                const sc = document.getElementById('streaming-content');
-                sc.innerHTML = renderMarkdown(rawText);
-                sc.dataset.raw = rawText;
-                scrollToBottom();
-            }
-            if (d.done) {
-                const sm = document.getElementById('streaming-message');
-                if (sm) {
-                    sm.dataset.messageId = d.message_id;
-                    const ac = document.getElementById('streaming-actions');
-                    if (ac) { ac.style.display='flex'; ac.innerHTML=buildBotActions(d.message_id); ac.removeAttribute('id'); }
-                    const cd = document.getElementById('streaming-content');
-                    if (cd) cd.id = `msg-content-${d.message_id}`;
-                    const tm = sm.querySelector('time.message-time');
-                    if (tm && d.created_at) { tm.dataset.utc = d.created_at; tm.textContent = formatMessageTime(d.created_at); }
-                    if (d.cancelled) {
-                        // Явная остановка: бейдж «прервано» сразу, без перезагрузки
-                        const header = sm.querySelector('.message-bot-header');
-                        if (header && !header.querySelector('.message-cancelled-badge')) {
-                            const badge = document.createElement('span');
-                            badge.className = 'message-cancelled-badge';
-                            badge.textContent = t('chat.cancelled_badge');
-                            header.appendChild(badge);
-                        }
-                    }
-                    sm.removeAttribute('id');
-                }
-            }
-            if (d.new_title) { const ci=document.querySelector(`[data-chat-id="${ACTIVE_CHAT_ID}"] .chat-title`); if(ci) ci.textContent=d.new_title; document.title=t('chat.page_title', { name: CHARACTER_NAME, site: SITE_NAME }); }
-            if (d.error) { appendSystemMessage(d.error, rawText.length > 0); finishGeneration(); syncAfterInterruption(); }
-            if (d.cancelled) finishGeneration();
-        } catch(err) { console.error('SSE error:',err); }
-    };
-    eventSource.onerror = () => {
-        // Обрыв соединения (аудит п. 11): сервер сохраняет частичный
-        // ответ; клиент сообщает об обрыве и предлагает повтор.
-        finishGeneration();
-        appendSystemMessage(t('js.connection_lost'), true);
-        syncAfterInterruption();
-    };
-}
-
-function finishGeneration() {
-    isGenerating = false;
-    if (eventSource) { eventSource.close(); eventSource=null; }
-    updateSendButton();
-    document.getElementById('queue-indicator').style.display='none';
-    hideTypingIndicator();
-    const pending = document.getElementById('streaming-message');
-    if (pending) {
-        // Незавершённый пузырь без id: помечаем как прерванный.
-        const header = pending.querySelector('.message-bot-header');
-        if (header && !header.querySelector('.message-cancelled-badge')) {
-            const badge = document.createElement('span');
-            badge.className = 'message-cancelled-badge';
-            badge.textContent = t('chat.cancelled_badge');
-            header.appendChild(badge);
-        }
-        pending.removeAttribute('id');
-        pending.querySelector('#streaming-content')?.removeAttribute('id');
-        pending.querySelector('#streaming-actions')?.remove();
-    }
-}
-
-// После обрыва/ошибки перечитываем сообщения с сервера, чтобы пузырь
-// получил настоящий id и действия (частичный ответ уже сохранён).
-function syncAfterInterruption() {
-    if (!ACTIVE_CHAT_ID) return;
-    fetch(`/chat/messages/${ACTIVE_CHAT_ID}`)
-        .then(r => r.ok ? r.json() : Promise.reject())
-        .then(messages => {
-            if (!Array.isArray(messages)) return;
-            const last = messages[messages.length - 1];
-            const orphan = chatMessages.querySelector('[data-message-id="temp-bot"]');
-            if (orphan && last && last.role === 'assistant') {
-                orphan.dataset.messageId = last.id;
-                const content = orphan.querySelector('.message-content');
-                if (content) {
-                    content.id = `msg-content-${last.id}`;
-                    content.dataset.raw = last.content;
-                    content.innerHTML = renderMarkdown(last.content);
-                }
-                const body = orphan.querySelector('.message-bot-body');
-                if (body && !body.querySelector('.message-actions')) {
-                    const actions = document.createElement('div');
-                    actions.className = 'message-actions';
-                    actions.innerHTML = buildBotActions(last.id);
-                    body.insertBefore(actions, body.querySelector('time.message-time'));
-                }
-                const tm = orphan.querySelector('time.message-time');
-                if (tm && last.created_at) { tm.dataset.utc = last.created_at; tm.textContent = formatMessageTime(last.created_at); }
-            }
-            refreshSidebar();
-        })
-        .catch(() => {});
-}
-
-function stopGeneration() { fetch(`/chat/cancel/${ACTIVE_CHAT_ID}`,{method:'POST'}); }
-
-function updateSendButton() {
-    const btn = document.getElementById('send-btn');
-    const ic = document.getElementById('send-icon');
-    if (!btn || !ic) return;
-    if (isGenerating) {
-        ic.innerHTML = '<use href="{{ url_for('static', filename='icons.svg') }}#stop"></use>';
-        btn.onclick = stopGeneration;
-        btn.title = t('chat.stop');
-        btn.setAttribute('aria-label', t('chat.stop_aria'));
-        btn.classList.add('stop-btn');
-    } else {
-        ic.innerHTML = '<use href="{{ url_for('static', filename='icons.svg') }}#send"></use>';
-        btn.onclick = sendMessage;
-        btn.title = t('chat.send');
-        btn.setAttribute('aria-label', t('chat.send_aria'));
-        btn.classList.remove('stop-btn');
-    }
-}
-
-// ============================================================
-// ДЕЙСТВИЯ С СООБЩЕНИЯМИ
-// ============================================================
-
-function messageRaw(el) {
-    if (!el) return '';
-    return el.dataset.raw !== undefined ? el.dataset.raw : (el.innerText || el.textContent || '');
-}
-
-function copyMessage(id) {
-    const el = document.getElementById(`msg-content-${id}`) || document.querySelector(`[data-message-id="${id}"] .message-content`);
-    if (el) {
-        copyToClipboard(messageRaw(el));
-        showToast(t('js.copied'), 'success');
-    }
-}
-
-function editMessage(id) {
-    const el = document.querySelector(`[data-message-id="${id}"] .message-content`);
-    if (!el) return;
-    showPrompt(t('js.edit_message'), messageRaw(el), { rows: 6 }).then(nw => {
-        if (nw === null || !nw.trim()) return;
-        const content = nw.trim();
-        fetch(`/chat/message/${id}/edit`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content})})
-        .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || t('common.error')); return d; })
-        .then(d => {
-            if (d.success) {
-                const m = document.querySelector(`[data-message-id="${id}"]`);
-                el.dataset.raw = content;
-                if (m && m.classList.contains('message-bot')) el.innerHTML = renderMarkdown(content);
-                else el.textContent = content;
-                refreshSidebar();
-                if (d.needs_regeneration) regenerateMessage();
-            }
-        })
-        .catch(err => showToast(t('js.error_prefix') + err.message, 'error'));
-    });
-}
-
-function deleteMessage(id) {
-    showConfirm(t('js.delete_message_confirm'), { danger: true, confirmText: t('js.delete') }).then(ok => {
-        if (!ok) return;
-        fetch(`/chat/message/${id}/delete`,{method:'POST'})
-        .then(r=>r.json()).then(d=>{
-            if(d.success){ const el=document.querySelector(`[data-message-id="${id}"]`); if(el) el.remove(); refreshSidebar(); }
-        });
-    });
-}
-
-function regenerateMessage() {
-    if (!ACTIVE_CHAT_ID || isGenerating || isSending) return;
-    isSending = true;
-    const sendBtn = document.getElementById('send-btn');
-    if (sendBtn) sendBtn.disabled = true;
-    fetch(`/chat/regenerate/${ACTIVE_CHAT_ID}`, {method:'POST'})
-        .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || t('common.error')); return d; })
-        .then(d => {
-            if (d.error) throw new Error(d.error);
-            if (d.deleted_message_id) document.querySelector(`[data-message-id="${d.deleted_message_id}"]`)?.remove();
-            isSending = false;
-            if (sendBtn) sendBtn.disabled = false;
-            startGeneration();
-        })
-        .catch(err => {
-            isSending = false;
-            if (sendBtn) sendBtn.disabled = false;
-            appendSystemMessage(t('js.error_prefix') + err.message);
-        });
-}
-
-function rateMessage(id,action) {
-    const re=document.getElementById(`rating-${id}`);
-    const cur=parseInt(re?.textContent||'0')||0;
-    let na=action;
-    if(action==='like'&&cur===1) na='reset';
-    if(action==='dislike'&&cur===-1) na='reset';
-    fetch(`/chat/message/${id}/rate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:na})})
-    .then(r=>r.json()).then(d=>{
-        if(d.success){
-            if(re) re.textContent=d.rating!==0?d.rating:'';
-            const me=document.querySelector(`[data-message-id="${id}"]`);
-            if(me){ const bs=me.querySelectorAll('.rating-btn'); if(bs.length>=2){
-                bs[0].classList.toggle('rating-active',d.rating===1); bs[0].setAttribute('aria-pressed', d.rating===1?'true':'false');
-                bs[1].classList.toggle('rating-active',d.rating===-1); bs[1].setAttribute('aria-pressed', d.rating===-1?'true':'false');
-            }}
-        }
-    });
-}
-
-// ============================================================
-// САЙДБАР
-// ============================================================
-
-function toggleSidebar() {
-    const s=document.getElementById('chat-sidebar'), o=document.getElementById('sidebar-overlay');
-    const open=s.classList.toggle('open');
-    o.classList.toggle('open',open);
-    document.body.classList.toggle('sidebar-open',open);
-    const t=document.getElementById('sidebar-toggle');
-    if (t) t.setAttribute('aria-expanded', open ? 'true' : 'false');
-}
-
-function createNewChat() {
-    fetch(`/chat/create/${CHARACTER_ID}`,{method:'POST'}).then(r=>r.json()).then(d=>{
-        if(d.success) window.location.href=`/chat/character/${CHARACTER_ID}?chat_id=${d.chat_id}`;
-        else if (d.error) showToast(d.error, 'error');
-    });
-}
-
-function deleteChat(id) {
-    showConfirm(t('js.delete_chat_confirm'), { danger: true, confirmText: t('js.delete') }).then(ok => {
-        if (!ok) return;
-        fetch(`/chat/delete/${id}`,{method:'POST'}).then(r=>r.json()).then(d=>{
-            if(d.success){ if(id===ACTIVE_CHAT_ID) window.location.href=`/chat/character/${CHARACTER_ID}`; else { const el=document.querySelector(`[data-chat-id="${id}"]`); if(el) el.remove(); }}
-        });
-    });
-}
-
-function renameChat(id) {
-    const te=document.querySelector(`[data-chat-id="${id}"] .chat-title`);
-    showPrompt(t('js.rename_chat'), te?te.textContent:'', { rows: 1 }).then(nw => {
-        if(nw===null||!nw.trim()) return;
-        fetch(`/chat/rename/${id}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:nw.trim()})})
-        .then(r=>r.json()).then(d=>{ if(d.success&&te) te.textContent=nw.trim(); });
-    });
-}
-
-// Поиск с debounce и защитой от устаревших ответов (аудит п. 26).
-let currentSearchQuery = '';
-let searchAbort = null;
-let searchSeq = 0;
-
-function renderSidebarChats(chats) {
-    const c=document.getElementById('sidebar-chats');
-    if(!chats.length){ c.innerHTML='<div class="sidebar-empty">' + escapeHtml(t('js.nothing_found')) + '</div>'; return; }
-    c.innerHTML=chats.map(ch=>`
-        <div class="sidebar-chat-item ${ch.id===ACTIVE_CHAT_ID?'active':''}" data-chat-id="${ch.id}">
-            <a href="/chat/character/${CHARACTER_ID}?chat_id=${ch.id}" class="sidebar-chat-link" ${ch.id===ACTIVE_CHAT_ID?'aria-current="page"':''}>
-                <span class="chat-title">${escapeHtml(ch.title)}</span>
-                <span class="chat-meta">${escapeHtml(tn('chat.messages_count', ch.message_count))}</span>
-            </a>
-            <div class="sidebar-chat-actions">
-                <button class="btn-icon-tiny" title="${escapeAttribute(t('chat.rename'))}" aria-label="${escapeAttribute(t('chat.rename_aria'))}" onclick="event.preventDefault();renameChat(${ch.id})">${nfIcon('edit')}</button>
-                <button class="btn-icon-tiny btn-danger-icon" title="${escapeAttribute(t('common.delete'))}" aria-label="${escapeAttribute(t('chat.delete_aria'))}" onclick="event.preventDefault();deleteChat(${ch.id})">${nfIcon('trash')}</button>
-            </div>
-        </div>`).join('');
-}
-
-const debouncedSearch = debounce(q => {
-    if (searchAbort) searchAbort.abort();
-    searchAbort = new AbortController();
-    const seq = ++searchSeq;
-    fetch(`/chat/search_chats/${CHARACTER_ID}?q=${encodeURIComponent(q)}`, { signal: searchAbort.signal })
-        .then(r=>r.json())
-        .then(chats=>{
-            if (seq !== searchSeq || !Array.isArray(chats)) return; // устаревший ответ
-            renderSidebarChats(chats);
-        })
-        .catch(err=>{ if (err.name !== 'AbortError') console.error(err); });
-}, 250);
-
-function searchChats(q) {
-    currentSearchQuery = q;
-    debouncedSearch(q);
-}
-
-// Обновление счётчиков/сортировки после событий в чате (аудит п. 26).
-function refreshSidebar() { debouncedSearch(currentSearchQuery); }
-
-// ============================================================
-// ИНИТ
-// ============================================================
-
-fillMessageTimes();
-scrollToBottom(true);
-autoResizeInput();
-
-document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ const s=document.getElementById('chat-sidebar'); if(s&&s.classList.contains('open')) toggleSidebar(); }});
-
-(function(){
-    let sx=0,sy=0,ex=0;
-    document.addEventListener('touchstart',e=>{sx=e.changedTouches[0].screenX;sy=e.changedTouches[0].screenY;},{passive:true});
-    document.addEventListener('touchmove',e=>{ex=e.changedTouches[0].screenX;},{passive:true});
-    document.addEventListener('touchend',e=>{
-        const dx=ex-sx,dy=Math.abs(e.changedTouches[0].screenY-sy);
-        if(Math.abs(dx)<50||dy>Math.abs(dx)) return;
-        const s=document.getElementById('chat-sidebar');
-        if(!s) return;
-        if(dx>0&&sx<40&&!s.classList.contains('open')) toggleSidebar();
-        if(dx<0&&s.classList.contains('open')) toggleSidebar();
-        ex=0;
-    },{passive:true});
-})();
-</script>
+<script src="{{ static_url('js/chat.js') }}"></script>
 {% endblock %}

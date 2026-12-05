@@ -1,7 +1,7 @@
 import os
 import shutil
 import tempfile
-from datetime import datetime, timedelta
+from datetime import timedelta
 from functools import wraps
 
 from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
@@ -9,11 +9,12 @@ from flask_login import current_user, login_required
 
 from forms import AdminSettingsForm
 from i18n import t
-from services.search import escape_like
 from models import Ban, Character, Chat, Message, SiteSettings, User, character_stats_map, db
 from services.backup_service import create_backup, restore_backup
 from services.llm_service import get_available_models
 from services.log_service import log_activity
+from services.search import escape_like
+from services.timeutils import utcnow
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -93,6 +94,11 @@ def settings():
             site_settings.default_token_limit = form.default_token_limit.data
         site_settings.context_size = form.context_size.data
         site_settings.max_response_tokens = form.max_response_tokens.data
+        # Пустое поле (старая вкладка, неполный POST) не затирает значение.
+        if form.temperature.data is not None:
+            site_settings.temperature = float(form.temperature.data)
+        if form.top_p.data is not None:
+            site_settings.top_p = float(form.top_p.data)
 
         db.session.commit()
         SiteSettings.invalidate_cache()
@@ -208,7 +214,7 @@ def ban_user():
     expires_at = None
     if not is_permanent:
         delta = duration_map.get(duration, timedelta(hours=1))
-        expires_at = datetime.utcnow() + delta
+        expires_at = utcnow() + delta
 
     # Находим пользователя если указан ник
     user_id = None

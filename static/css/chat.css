@@ -534,3 +534,103 @@
     0%, 100% { box-shadow: 0 0 0 0 rgba(var(--status-danger-rgb), 0.4); }
     50% { box-shadow: 0 0 0 8px rgba(var(--status-danger-rgb), 0); }
 }
+
+/* ============================================================
+   ВАРИАНТЫ ОТВЕТА (свайпы «◀ i/n ▶», план, этап 5)
+   Стрелки живут над последним ответом бота; сами варианты хранятся
+   в базе и листаются без перегенерации.
+   ============================================================ */
+
+.variant-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.35rem;
+    padding: 0.1rem 0.3rem;
+    border-radius: 999px;
+    background: var(--hover-bg);
+    color: var(--text-dim);
+    font-size: 0.78rem;
+}
+
+.variant-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: inherit;
+    font-size: 0.72rem;
+    line-height: 1;
+    padding: 0.2rem 0.3rem;
+    border-radius: 999px;
+    transition: background 0.15s, color 0.15s;
+}
+
+.variant-btn:hover:not(:disabled),
+.variant-btn:focus-visible {
+    background: rgba(var(--accent-rgb), 0.18);
+    color: var(--accent);
+}
+
+.variant-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.variant-counter {
+    font-variant-numeric: tabular-nums;
+    min-width: 2.2rem;
+    text-align: center;
+}
+
+/* ============================================================
+   ИНДИКАТОР КОНТЕКСТА МОДЕЛИ (план, этап 5)
+   Тонкая полоска над полем ввода: сколько окна модели уже занято.
+   ============================================================ */
+
+.context-meter {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 1rem 0.35rem;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    user-select: none;
+}
+
+.context-meter[hidden] {
+    display: none;
+}
+
+.context-meter-label {
+    white-space: nowrap;
+}
+
+.context-meter-bar {
+    flex: 1;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border-light);
+    overflow: hidden;
+}
+
+.context-meter-fill {
+    display: block;
+    height: 100%;
+    width: 0%;
+    border-radius: inherit;
+    background: var(--status-success);
+    transition: width 0.3s ease, background 0.3s ease;
+}
+
+.context-meter[data-level="warn"] .context-meter-fill {
+    background: var(--status-warning);
+}
+
+.context-meter[data-level="danger"] .context-meter-fill {
+    background: var(--status-danger);
+}
+
+.context-meter-value {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}

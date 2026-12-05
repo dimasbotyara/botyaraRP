@@ -31,7 +31,7 @@ class StreamPersistenceTests(AppTestCase):
         self.login('alice')
 
     def test_partial_response_saved_on_client_disconnect(self):
-        def slow_stream(messages, model, cancel_flag=None, max_tokens=2048):
+        def slow_stream(messages, model, cancel_flag=None, max_tokens=2048, **kwargs):
             yield 'Partial answer'
             yield 'more text that never arrives'
 
@@ -48,7 +48,7 @@ class StreamPersistenceTests(AppTestCase):
             self.assertTrue(msg.is_cancelled)
 
     def test_llm_error_reported_separately_and_partial_saved(self):
-        def failing_stream(messages, model, cancel_flag=None, max_tokens=2048):
+        def failing_stream(messages, model, cancel_flag=None, max_tokens=2048, **kwargs):
             yield 'Real model text'
             raise LLMError('LM Studio недоступна')
 
@@ -66,7 +66,7 @@ class StreamPersistenceTests(AppTestCase):
             self.assertNotIn('недоступна', msg.content)
 
     def test_error_before_any_text_saves_nothing(self):
-        def failing_stream(messages, model, cancel_flag=None, max_tokens=2048):
+        def failing_stream(messages, model, cancel_flag=None, max_tokens=2048, **kwargs):
             raise LLMError('нет соединения')
             yield  # pragma: no cover
 
@@ -78,7 +78,7 @@ class StreamPersistenceTests(AppTestCase):
             self.assertEqual(Message.query.filter_by(chat_id=self.chat_id, role='assistant').count(), 0)
 
     def test_done_event_contains_created_at(self):
-        def fake_stream(messages, model, cancel_flag=None, max_tokens=2048):
+        def fake_stream(messages, model, cancel_flag=None, max_tokens=2048, **kwargs):
             yield 'ok'
 
         with patch('routes.chat.stream_chat_completion', fake_stream), \
@@ -97,7 +97,7 @@ class StreamPersistenceTests(AppTestCase):
 
         from services.queue_service import generation_queue
 
-        def cancelling_stream(messages, model, cancel_flag=None, max_tokens=2048):
+        def cancelling_stream(messages, model, cancel_flag=None, max_tokens=2048, **kwargs):
             yield 'Часть ответа'
             # Имитируем POST /chat/cancel во время генерации
             generation_queue.cancel_by_prefix(f'{self.uid}_{self.chat_id}_')

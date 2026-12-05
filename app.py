@@ -1,12 +1,13 @@
+import hashlib
 import logging
 import os
 
 import click
-from flask import Flask, g, jsonify, request
+from flask import Flask, g, jsonify, request, url_for
 from flask_login import LoginManager
 from flask_migrate import Migrate, stamp, upgrade
 from flask_wtf import CSRFProtect
-from sqlalchemy import inspect, text
+from sqlalchemy import event, inspect, text
 
 from config import Config
 from models import SiteSettings, User, db
@@ -17,6 +18,21 @@ login_manager.login_message_category = 'info'
 
 csrf = CSRFProtect()
 migrate = Migrate()
+
+# Настройки каждого нового SQLite-соединения основной базы:
+# - WAL: читатели не блокируют писателя (waitress обслуживает запросы
+#   параллельно, SQLite-файл у нас один);
+# - busy_timeout: вместо мгновенного «database is locked» соединение
+#   ждёт освобождения блокировки до 15 секунд;
+# - synchronous=NORMAL: при WAL это безопасный и быстрый компромисс
+#   (транзакции не теряются при падении процесса, только при отказе ОС);
+# - foreign_keys=ON: SQLite по умолчанию не проверяет внешние ключи.
+_SQLITE_PRAGMAS = (
+    'PRAGMA journal_mode=WAL',
+    'PRAGMA synchronous=NORMAL',
+    'PRAGMA busy_timeout=15000',
+    'PRAGMA foreign_keys=ON',
+)
 
 # Колонки, добавленные до появления миграций Alembic. Нужны только для
 # перевода старых баз (созданных через create_all) под управление
@@ -71,10 +87,65 @@ def init_schema(app):
             upgrade()
 
 
+def make_static_url(app):
+    """Хелпер ссылок на static с версией файла (cache-busting).
+
+    URL получает ``?v=<hash>`` из содержимого файла, поэтому после
+    обновления CSS/JS браузеры сразу берут свежую версию без Ctrl+F5.
+    mtime-кеш в памяти процесса позволяет не читать файлы на каждый
+    запрос: хеш пересчитывается только при изменении файла.
+    """
+    root = app.static_folder
+    cache = {}
+
+    def static_url(filename):
+        filename = str(filename).lstrip('/')
+        url = url_for('static', filename=filename)
+        path = os.path.join(root, filename)
+        try:
+            mtime = os.stat(path).st_mtime_ns
+        except OSError:
+            return url  # нет файла — отдаём как есть (404 покажет Flask)
+
+        cached = cache.get(filename)
+        if cached and cached[0] == mtime:
+            return f'{url}?v={cached[1]}'
+
+        try:
+            with open(path, 'rb') as f:
+                digest = hashlib.md5(f.read()).hexdigest()[:8]  # noqa: S324 — не для безопасности
+        except OSError:
+            return url
+        cache[filename] = (mtime, digest)
+        return f'{url}?v={digest}'
+
+    return static_url
+
+
 def _localized_login_message():
     """Flash-сообщение «войдите в аккаунт» на языке текущего запроса."""
     from i18n import t
     return t('flash.login_required')
+
+
+def _configure_sqlite(engine):
+    """Вешает PRAGMA-хук на SQLite-движок (см. _SQLITE_PRAGMAS).
+
+    Событие connect срабатывает на КАЖДОЕ новое соединение пула, поэтому
+    настройки не теряются после реконнекта. Хук идемпотентен: повторная
+    настройка того же движка ничего не ломает.
+    """
+    if engine.dialect.name != 'sqlite':
+        return
+
+    @event.listens_for(engine, 'connect')
+    def _set_sqlite_pragmas(dbapi_conn, connection_record):
+        cursor = dbapi_conn.cursor()
+        try:
+            for pragma in _SQLITE_PRAGMAS:
+                cursor.execute(pragma)
+        finally:
+            cursor.close()
 
 
 def create_app():
@@ -88,6 +159,11 @@ def create_app():
 
     # Оверлей настроек: прямой переход на /settings/ открывает панель
     # поверх экрана; шаблон определяет это по флагу settings_open.
+    # Ссылки на статику с версией файла: static_url('css/base.css').
+    # Голый url_for('static', ...) остаётся для пользовательских
+    # загрузок (uploads) — у них уникальные имена файлов.
+    app.jinja_env.globals['static_url'] = make_static_url(app)
+
     @app.context_processor
     def inject_settings_open():
         from flask import request
@@ -113,6 +189,13 @@ def create_app():
     os.makedirs(instance_path, exist_ok=True)
 
     db.init_app(app)
+
+    # Flask-SQLAlchemy 3.x создаёт движки в init_app, поэтому хук вешается
+    # сразу на основной движок. Аудит п. 3: раньше WAL был только у
+    # queue.db, а app.db под потоками waitress ловила «database is locked».
+    with app.app_context():
+        _configure_sqlite(db.engine)
+
     login_manager.init_app(app)
     # render_as_batch: SQLite не умеет многие ALTER — Alembic будет
     # пересоздавать таблицы через batch-операции.

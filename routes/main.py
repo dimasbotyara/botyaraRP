@@ -3,8 +3,8 @@ from flask_login import current_user, login_required
 from sqlalchemy import or_
 
 from i18n import t
-from services.search import escape_like
 from models import Character, character_stats_map
+from services.search import escape_like
 
 main_bp = Blueprint('main', __name__)
 

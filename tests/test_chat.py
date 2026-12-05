@@ -101,7 +101,9 @@ class ChatTests(unittest.TestCase):
         with self.app.app_context():
             self.assertEqual(Message.query.filter_by(chat_id=self.chat_id).one().content, 'Greeting')
 
-    def test_regenerate_deletes_only_last_answer(self):
+    def test_regenerate_keeps_last_answer_as_variant_base(self):
+        """План, этап 5: старый ответ не удаляется, а становится основным
+        вариантом; новая генерация добавляет вариант с variant_of."""
         with self.app.app_context():
             answer = Message(chat_id=self.chat_id, role='assistant', content='answer')
             db.session.add(answer)
@@ -109,11 +111,16 @@ class ChatTests(unittest.TestCase):
             answer_id = answer.id
         response = self.client.post(f'/chat/regenerate/{self.chat_id}')
         self.assertEqual(response.json['deleted_message_id'], answer_id)
+        self.assertEqual(response.json['variant_base_id'], answer_id)
         with self.app.app_context():
-            self.assertIsNone(db.session.get(Message, answer_id))
+            self.assertIsNotNone(db.session.get(Message, answer_id))
             self.assertEqual(Message.query.filter_by(chat_id=self.chat_id, role='user').count(), 1)
-        # A failed generation can be retried without removing older replies.
-        self.assertIsNone(self.client.post(f'/chat/regenerate/{self.chat_id}').json['deleted_message_id'])
+        # Повторный вызов (генерация не удалась) снова готовит вариант —
+        # старый ответ при этом по-прежнему не удаляется.
+        again = self.client.post(f'/chat/regenerate/{self.chat_id}').json
+        self.assertEqual(again['variant_base_id'], answer_id)
+        with self.app.app_context():
+            self.assertIsNotNone(db.session.get(Message, answer_id))
 
     def test_token_limit_is_disabled_by_default(self):
         self.assertFalse(self.app.config.get('TOKEN_LIMIT_ENABLED'))
