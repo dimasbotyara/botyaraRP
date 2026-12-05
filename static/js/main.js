@@ -94,12 +94,16 @@ function debounce(func, wait) {
     }
 })();
 
-// Цвет адресной строки мобильного браузера совпадает с темой сайта.
+// Цвет адресной строки мобильного браузера берётся из активной темы (--bg-mantle).
 function syncThemeColor() {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) return;
-    const light = document.documentElement.getAttribute('data-theme') === 'light';
-    meta.setAttribute('content', light ? '#e6e9ef' : '#181825');
+    const computed = getComputedStyle(document.documentElement)
+        .getPropertyValue('--bg-mantle')
+        .trim();
+    if (computed) {
+        meta.setAttribute('content', computed);
+    }
 }
 syncThemeColor();
 

@@ -13,7 +13,7 @@ A web app for roleplaying with AI characters through a local LM Studio API. Crea
 - 🎭 **Characters** — avatars, first message, behavior prompt, appearance, private characters
 - 💬 **Chats** — streaming replies, generation queue, stop & regenerate, message editing
 - 👍 **Ratings** — likes and dislikes with a characters leaderboard
-- 🎨 **Customization** — dark/light theme, 14 Catppuccin accent colors
+- 🎨 **Customization** — 8 color themes (Catppuccin Mocha/Latte, Gruvbox Dark/Light, Dracula, Nord, Tokyo Night, Rosé Pine) and 14 adaptive accent colors
 - 🌐 **Localization** — RU/EN with browser-locale auto-detection
 - 🪟 **Settings overlay** — the panel opens over the current screen; the background is blurred, click outside or press Esc to close
 - 👑 **Admin panel** — users, bans, logs, backups, model settings

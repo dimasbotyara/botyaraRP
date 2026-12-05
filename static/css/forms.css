@@ -55,7 +55,7 @@
 
 .form-error {
     display: block;
-    color: var(--ctp-red);
+    color: var(--status-danger);
     font-size: 0.8rem;
     margin-top: 0.3rem;
 }
@@ -230,7 +230,7 @@
 
 /* Banned page */
 .banned-card {
-    border-color: var(--ctp-red);
+    border-color: var(--status-danger);
 }
 
 .ban-info {
@@ -258,7 +258,7 @@
     text-align: center;
     font-size: 1.2rem;
     font-weight: 700;
-    color: var(--ctp-red);
+    color: var(--status-danger);
     margin-top: 1rem;
 }
 

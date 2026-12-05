@@ -106,7 +106,7 @@ function setTokenLimit(userId) {
     .then(r => r.json())
     .then(data => {
         if (data.success) {
-            input.style.borderColor = 'var(--ctp-green)';
+            input.style.borderColor = 'var(--status-success)';
             showToast(t('js.token_limit_saved'), 'success');
             setTimeout(() => input.style.borderColor = '', 1500);
         } else if (data.error) {

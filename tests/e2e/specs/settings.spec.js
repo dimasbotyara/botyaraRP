@@ -67,7 +67,7 @@ test('прямой адрес /settings/ открывает оверлей на�
   await expect(page.locator('.character-card').first()).toBeAttached();
 });
 
-test('переключение на светлую тему', async ({ page }, testInfo) => {
+test('переключение на светлую и дополнительные темы', async ({ page }, testInfo) => {
   await login(page);
   await page.goto('/?panel=settings');
   // Пользователь общий для проектов — сначала явно возвращаем тёмную
@@ -81,7 +81,12 @@ test('переключение на светлую тему', async ({ page }, t
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('input[name="theme"][value="light"]')).toBeChecked();
+  // Проверяем переключение на новую тему (Gruvbox Dark) и обновление meta theme-color
+  await page.click('label.theme-option:has(input[name="theme"][value="gruvbox-dark"])');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'gruvbox-dark');
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#242424');
   await page.click('label.theme-option:has(input[name="theme"][value="dark"])');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
 test('смена акцентного цвета', async ({ page }) => {

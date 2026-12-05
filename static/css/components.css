@@ -22,8 +22,8 @@
 /* Бейдж прерванной генерации (п. 11/43) */
 .message-cancelled-badge {
     font-size: 0.68rem;
-    color: var(--ctp-yellow);
-    border: 1px solid rgba(var(--ctp-yellow-rgb), 0.4);
+    color: var(--status-warning);
+    border: 1px solid rgba(var(--status-warning-rgb), 0.4);
     border-radius: 6px;
     padding: 0.05rem 0.4rem;
     margin-left: 0.35rem;
@@ -144,7 +144,7 @@
 }
 
 .app-dialog-danger .app-dialog-title {
-    color: var(--ctp-red);
+    color: var(--status-danger);
 }
 
 .app-dialog-message {

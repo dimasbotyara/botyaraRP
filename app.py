@@ -91,13 +91,20 @@ def create_app():
     @app.context_processor
     def inject_settings_open():
         from flask import request
+        from flask_login import current_user
 
-        from routes.settings import CATPPUCCIN_ACCENT_COLORS
-        # accent_colors нужен панели настроек на каждой странице: раньше он
-        # передавался только из отдельного роута /settings/.
+        from routes.settings import ACCENT_COLORS, THEME_BY_ID, THEMES, resolve_accent, resolve_theme
+
+        user_authenticated = bool(getattr(current_user, 'is_authenticated', False))
+        active_theme = resolve_theme(current_user.theme if user_authenticated else None)
+        active_accent = resolve_accent(current_user.accent_color if user_authenticated else None)
         return {
             'settings_open': request.args.get('panel') == 'settings',
-            'accent_colors': CATPPUCCIN_ACCENT_COLORS,
+            'themes': THEMES,
+            'accent_colors': ACCENT_COLORS,
+            'active_theme': active_theme,
+            'active_accent': active_accent,
+            'active_theme_mantle': THEME_BY_ID[active_theme]['mantle'],
         }
 
     # Создаём папки если не существуют

@@ -104,7 +104,7 @@
     border: none;
     border-radius: 14px;
     background: var(--accent);
-    color: var(--bg-crust);
+    color: var(--on-accent);
     font-size: 1.05rem;
     cursor: pointer;
     display: flex;
@@ -139,7 +139,8 @@
 
 /* Кнопка стоп — красная пульсация */
 .chat-send-btn.stop-btn {
-    background: var(--ctp-red);
+    background: var(--status-danger);
+    color: var(--on-danger);
     animation: stopPulse 1.5s ease-in-out infinite;
 }
 
@@ -153,8 +154,8 @@
 }
 
 @keyframes stopPulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(var(--ctp-red-rgb), 0.35); }
-    50% { box-shadow: 0 0 0 6px rgba(var(--ctp-red-rgb), 0); }
+    0%, 100% { box-shadow: 0 0 0 0 rgba(var(--status-danger-rgb), 0.35); }
+    50% { box-shadow: 0 0 0 6px rgba(var(--status-danger-rgb), 0); }
 }
 
 /* ============================================================
