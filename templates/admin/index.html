@@ -46,20 +46,20 @@
             <h2>{{ t('admin.ban_title') }}</h2>
             <form id="ban-form" class="admin-form">
                 <div class="form-group">
-                    <label>{{ t('admin.ban_username') }}</label>
+                    <label for="ban-username">{{ t('admin.ban_username') }}</label>
                     <input type="text" class="form-input" id="ban-username" placeholder="username">
                 </div>
                 <div class="form-group">
-                    <label>{{ t('admin.ban_ip') }}</label>
+                    <label for="ban-ip">{{ t('admin.ban_ip') }}</label>
                     <input type="text" class="form-input" id="ban-ip" placeholder="192.168.1.1">
                     <p class="form-hint">{{ t('admin.ban_ip_hint') }}</p>
                 </div>
                 <div class="form-group">
-                    <label>{{ t('admin.ban_reason') }}</label>
+                    <label for="ban-reason">{{ t('admin.ban_reason') }}</label>
                     <input type="text" class="form-input" id="ban-reason" placeholder="{{ t('admin.ban_reason_placeholder') }}">
                 </div>
                 <div class="form-group">
-                    <label>{{ t('admin.ban_duration') }}</label>
+                    <label for="ban-duration">{{ t('admin.ban_duration') }}</label>
                     <select class="form-input" id="ban-duration">
                         <option value="10s">{{ t('admin.duration_10s') }}</option>
                         <option value="1m">{{ t('admin.duration_1m') }}</option>
@@ -168,14 +168,14 @@
                                             data-username="{{ user.username }}"
                                             onclick="toggleAdmin({{ user.id }}, this.dataset.username, false)"
                                             aria-label="{{ t('admin.users.revoke_admin_aria', user=user.username) }}">
-                                        👑 {{ t('admin.users.revoke_admin') }}
+                                        <span aria-hidden="true">👑</span> {{ t('admin.users.revoke_admin') }}
                                     </button>
                                     {% else %}
                                     <button class="btn btn-sm btn-secondary btn-admin-toggle"
                                             data-username="{{ user.username }}"
                                             onclick="toggleAdmin({{ user.id }}, this.dataset.username, true)"
                                             aria-label="{{ t('admin.users.make_admin_aria', user=user.username) }}">
-                                        👑 {{ t('admin.users.make_admin') }}
+                                        <span aria-hidden="true">👑</span> {{ t('admin.users.make_admin') }}
                                     </button>
                                     <button class="btn btn-sm btn-danger"
                                             data-username="{{ user.username }}" onclick="document.getElementById('ban-username').value=this.dataset.username;">

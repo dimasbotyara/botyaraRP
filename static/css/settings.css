@@ -29,8 +29,22 @@
     cursor: pointer;
 }
 
-.theme-option input {
-    display: none;
+/* Сохраняем нативную клавиатурную навигацию по радиокнопкам. */
+.theme-option input, .color-option input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.theme-option input:focus-visible + .theme-preview,
+.color-option input:focus-visible + .color-swatch {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
 }
 
 .theme-preview {
@@ -96,10 +110,6 @@
 .color-option {
     cursor: pointer;
     text-align: center;
-}
-
-.color-option input {
-    display: none;
 }
 
 .color-swatch {

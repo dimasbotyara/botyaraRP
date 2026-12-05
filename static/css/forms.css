@@ -291,3 +291,6 @@
     color: var(--accent);
     font-weight: 600;
 }
+
+/* Ссылка различима без опоры только на цвет. */
+.auth-switch a { text-decoration: underline; }
