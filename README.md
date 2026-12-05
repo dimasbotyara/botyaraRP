@@ -120,7 +120,9 @@ Styles are split by component (audit item 51): `static/css/tokens.css` (palette 
 ### 🛠️ Deployment notes
 
 - **Prefer a single process.** The generation queue is shared across processes via `instance/queue.db` (SQLite, audit item 21), so concurrency and cancellation work between workers on the same machine. The login rate limiter and background vision jobs still live in process memory, so scaling with `THREADS` is preferred over more workers.
-- `/healthz` returns `{"status": "ok"}` for health checks.
+- `/healthz` returns `{"status": "ok"}` as a process liveness check; it does not probe dependencies.
+- `/readyz` checks the primary database and generation queue, reports component states, and returns HTTP 503 on failure. Probe LM Studio by setting `READINESS_CHECK_LM_STUDIO=true`; the probe uses the short `READINESS_LM_TIMEOUT` (1 second by default).
+- Generation diagnostics include an opaque `task_ref`, queue wait and total duration, outcome, and error type—never prompt, conversation, or user-setting content.
 - All state-changing requests (including JSON/fetch) require a CSRF token; the frontend sends it automatically via the `X-CSRFToken` header.
 - **IP bans affect everyone behind that IP** (shared NAT/proxy). Prefer username bans when possible. Banned users cannot create or modify characters, chats and messages.
 - Passwords must be at least 8 characters; login attempts are rate-limited per IP+username; logout is POST-only.

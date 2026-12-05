@@ -2,6 +2,7 @@
 приватность существующих чатов (аудит пп. 3, 4, 6, 31, 32)."""
 import re
 import unittest
+from unittest.mock import patch
 
 from models import Ban, Character, Chat, Message, User, db
 from services.rate_limit import login_limiter
@@ -184,10 +185,51 @@ class ExistingChatPrivacyTests(AppTestCase):
 
 
 class HealthzTests(AppTestCase):
-    def test_healthz(self):
-        response = self.client.get('/healthz')
+    def test_healthz_is_liveness_only(self):
+        with patch('models.db.session.execute', side_effect=RuntimeError('database down')):
+            response = self.client.get('/healthz')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json['status'], 'ok')
+
+    def test_readyz_reports_database_and_queue(self):
+        response = self.client.get('/readyz')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json, {
+            'status': 'ok',
+            'checks': {'database': 'ok', 'queue': 'ok', 'lm_studio': 'skipped'},
+        })
+
+    def test_readyz_returns_503_when_database_is_unavailable(self):
+        with patch('models.db.session.execute', side_effect=RuntimeError('database down')):
+            response = self.client.get('/readyz')
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json['checks']['database'], 'error')
+
+    def test_readyz_returns_503_when_queue_is_unavailable(self):
+        with patch('services.queue_service.generation_queue.queue_size',
+                   side_effect=RuntimeError('queue down')):
+            response = self.client.get('/readyz')
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json['checks']['queue'], 'error')
+
+    def test_readyz_optionally_checks_lm_studio(self):
+        self.app.config['READINESS_CHECK_LM_STUDIO'] = True
+
+        class ResponseStub:
+            status_code = 200
+
+        with patch('app.http_requests.get', return_value=ResponseStub()) as probe:
+            response = self.client.get('/readyz')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json['checks']['lm_studio'], 'ok')
+        self.assertEqual(probe.call_args.kwargs['timeout'], (1.0, 1.0))
+
+    def test_readyz_reports_unavailable_lm_studio(self):
+        self.app.config['READINESS_CHECK_LM_STUDIO'] = True
+        with patch('app.http_requests.get', side_effect=TimeoutError()):
+            response = self.client.get('/readyz')
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json['checks']['lm_studio'], 'error')
 
 
 if __name__ == '__main__':

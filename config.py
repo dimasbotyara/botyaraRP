@@ -157,6 +157,10 @@ class Config:
     # и на чтение очередного куска потока.
     LM_STUDIO_CONNECT_TIMEOUT = _env_int('LM_STUDIO_CONNECT_TIMEOUT', 5)
     LM_STUDIO_READ_TIMEOUT = _env_int('LM_STUDIO_READ_TIMEOUT', 120)
+    # Необязательная проверка модели в /readyz. По умолчанию readiness
+    # зависит только от обязательных локальных компонентов приложения.
+    READINESS_CHECK_LM_STUDIO = _env_bool('READINESS_CHECK_LM_STUDIO', False)
+    READINESS_LM_TIMEOUT = _env_float('READINESS_LM_TIMEOUT', 1.0)
     VISION_TIMEOUT = _env_int('VISION_TIMEOUT', 120)
 
     # Ограничение попыток входа (на один IP+логин)
