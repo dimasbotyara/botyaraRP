@@ -2,11 +2,17 @@
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-CYAN='\033[96m'
-GREEN='\033[92m'
-YELLOW='\033[93m'
-RED='\033[91m'
-RESET='\033[0m'
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+    CYAN='\033[96m'
+    GREEN='\033[92m'
+    RED='\033[91m'
+    RESET='\033[0m'
+else
+    CYAN=''
+    GREEN=''
+    RED=''
+    RESET=''
+fi
 
 say() { printf '%b%s%b\n' "$1" "$2" "$RESET"; }
 fail() {
@@ -20,6 +26,10 @@ if [[ -x .venv/bin/python ]]; then
 else
     PYTHON="$(command -v python3.12 || command -v python3 || true)"
     [[ -n "$PYTHON" ]] || { say "$RED" "Python 3 is required."; exit 1; }
+    if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 12))'; then
+        say "$RED" "Python 3.12 or newer is required."
+        exit 1
+    fi
     say "$CYAN" "Creating virtual environment..."
     "$PYTHON" -m venv .venv
     PYTHON=.venv/bin/python
@@ -30,7 +40,13 @@ if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 12))'; then
     exit 1
 fi
 
-say "$CYAN" "Installing or checking dependencies..."
-"$PYTHON" -m pip install -r requirements.txt
-say "$GREEN" "Starting BotyaraRP..."
+if ! "$PYTHON" tools/dependencies_ready.py; then
+    say "$CYAN" "Installing missing Python dependencies..."
+    "$PYTHON" -m pip install --disable-pip-version-check --quiet -r requirements.txt
+    if ! "$PYTHON" tools/dependencies_ready.py; then
+        say "$RED" "Some required Python packages are still missing."
+        exit 1
+    fi
+fi
+say "$GREEN" "Starting botyaraRP..."
 exec "$PYTHON" serve.py

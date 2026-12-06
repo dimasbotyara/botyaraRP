@@ -25,7 +25,7 @@ def seed(app):
 
     with app.app_context():
         settings = SiteSettings.get_settings()
-        settings.site_name = 'BotyaraRP E2E'
+        settings.site_name = 'botyaraRP E2E'
         settings.lm_studio_host = '127.0.0.1'
         settings.lm_studio_port = int(os.environ.get('E2E_LM_PORT', '12346'))
         settings.rp_model = 'demo-model'

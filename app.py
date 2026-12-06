@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import logging
 import os
@@ -158,11 +159,42 @@ def _configure_sqlite(engine):
             cursor.close()
 
 
+class _ColorConsoleFormatter(logging.Formatter):
+    """Compact console logs with optional ANSI colors, respecting NO_COLOR."""
+
+    COLORS = {
+        logging.DEBUG: '\033[90m',
+        logging.INFO: '\033[36m',
+        logging.WARNING: '\033[33m',
+        logging.ERROR: '\033[31m',
+        logging.CRITICAL: '\033[1;31m',
+    }
+    RESET = '\033[0m'
+
+    def __init__(self, *, use_color):
+        super().__init__(
+            fmt='%(asctime)s %(levelname)s %(name)s: %(message)s',
+            datefmt='%H:%M:%S',
+        )
+        self.use_color = use_color
+
+    def format(self, record):
+        formatted_record = copy.copy(record)
+        if self.use_color:
+            color = self.COLORS.get(formatted_record.levelno)
+            if color:
+                formatted_record.levelname = (
+                    f'{color}{formatted_record.levelname}{self.RESET}'
+                )
+        return super().format(formatted_record)
+
+
 def create_app():
-    logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s %(levelname)s %(name)s: %(message)s',
-    )
+    console_handler = logging.StreamHandler()
+    console_handler.setFormatter(_ColorConsoleFormatter(
+        use_color=console_handler.stream.isatty() and not os.environ.get('NO_COLOR')
+    ))
+    logging.basicConfig(level=logging.INFO, handlers=[console_handler])
 
     app = Flask(__name__)
     app.config.from_object(Config)
