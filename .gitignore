@@ -42,6 +42,10 @@ admins.txt.tmp
 *.log
 logs/
 
+# ===== Состояние обновлений ZIP-загрузки =====
+.botyararp-update.json
+.botyararp-update.tmp
+
 # ===== Бэкапы (у тебя есть backup_service) =====
 backups/
 *.bak
