@@ -1,6 +1,7 @@
 """Regression tests for quiet startup dependency checks and colored logs."""
 import logging
 import unittest
+from pathlib import Path
 
 from app import _ColorConsoleFormatter
 from tools.dependencies_ready import missing_requirements
@@ -19,6 +20,12 @@ class StartupToolTests(unittest.TestCase):
             missing_requirements(requirements, installed),
             ["Flask==3.1.3", "Dulwich==1.2.22"],
         )
+
+    def test_windows_launcher_uses_any_supported_python_three_runtime(self):
+        batch = (Path(__file__).resolve().parents[1] / "start.bat").read_text(encoding="utf-8")
+        self.assertIn('py -3 -c "import sys;', batch)
+        self.assertNotIn("py -3.12", batch)
+        self.assertIn(r'".venv\Scripts\python.exe" serve.py', batch)
 
     def test_console_formatter_uses_color_only_when_enabled(self):
         record = logging.LogRecord("test", logging.INFO, __file__, 1, "Starting botyaraRP...", (), None)
