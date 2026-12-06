@@ -19,7 +19,7 @@ if ! "$PYTHON" -c 'import dulwich' >/dev/null 2>&1; then
     exit 1
 fi
 printf '%b' "$GREEN"
-"$PYTHON" tools/check_updates.py
+"$PYTHON" -m tools.check_updates
 status=$?
 printf '%b' "$RESET"
 exit "$status"

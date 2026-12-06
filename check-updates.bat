@@ -7,11 +7,11 @@ if exist ".venv\Scripts\python.exe" goto :venv
 
 where python >nul 2>nul
 if errorlevel 1 goto :missing_python
-python tools\check_updates.py
+python -m tools.check_updates
 goto :done
 
 :venv
-".venv\Scripts\python.exe" tools\check_updates.py
+".venv\Scripts\python.exe" -m tools.check_updates
 goto :done
 
 :missing_python

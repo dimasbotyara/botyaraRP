@@ -96,7 +96,7 @@ Captured with Playwright and Chromium on an isolated test instance with demo cha
    ```
 
    On Windows, use `start.bat`; on Linux/macOS, use `./start.sh`. They create `.venv`, install only missing or mismatched requirements, and start Waitress. Startup output is colored when the terminal supports it. Python 3.12+ is required; the first setup needs internet access to download packages.
-5. Update the project with `check-updates.bat` or `./check-updates.sh`. Dulwich (Git implemented in Python) performs a safe fast-forward pull only when the working tree is clean and the current branch matches its upstream. If `requirements.txt` changes, dependencies are reinstalled; restart the app after updating. To pull manually from Python at the repository root:
+5. Update the project with `check-updates.bat` or `./check-updates.sh`. If `.git` exists, Dulwich (Git implemented in Python) performs a safe fast-forward pull only when the working tree is clean and the current branch matches its upstream. If the project came from a GitHub ZIP without `.git`, the script downloads and applies the latest GitHub archive instead. The first ZIP update asks for confirmation because the ZIP's original revision is unknown and local code edits may be overwritten. It preserves `.env`, `.venv`, `instance/`, `admins.txt`, and uploaded avatars; after that first update, it detects and refuses to overwrite local code edits. If `requirements.txt` changes, dependencies are reinstalled; restart the app after updating. To pull manually from Python in a Git checkout:
 
    ```bash
    python -c "from dulwich import porcelain; porcelain.pull('.')"

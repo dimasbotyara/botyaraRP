@@ -8,9 +8,31 @@ from pathlib import Path
 from dulwich import porcelain
 from dulwich.repo import Repo
 
+from tools.zip_update import update_zip_download
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
 
 def main() -> int:
-    root = Path(__file__).resolve().parents[1]
+    root = PROJECT_ROOT
+    if not (root / ".git").exists():
+        try:
+            changed, old_requirements, new_requirements = update_zip_download(root)
+            if changed and new_requirements != old_requirements and new_requirements is not None:
+                requirements_path = root / "requirements.txt"
+                print("requirements.txt changed; installing updated Python dependencies...")
+                subprocess.check_call(
+                    [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q",
+                     "-r", str(requirements_path)],
+                    cwd=root,
+                )
+            if changed:
+                print("Update complete. Restart the application if it is running.")
+            return 0
+        except Exception as exc:  # network, archive, or local-file conflict
+            print(f"Could not update the ZIP checkout: {exc}", file=sys.stderr)
+            return 1
+
     try:
         with Repo(str(root)) as repo:
             head_ref = repo.refs.read_ref(b"HEAD") or b""
