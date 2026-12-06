@@ -4,7 +4,7 @@ from sqlalchemy import or_
 
 from i18n import t
 from models import Character, character_stats_map
-from services.search import escape_like
+from services.search import rank_characters
 
 main_bp = Blueprint('main', __name__)
 
@@ -21,15 +21,7 @@ def _visible_characters_query(search_query):
             )
         )
 
-    if search_query:
-        query = query.filter(
-            or_(
-                Character.name.ilike(f'%{escape_like(search_query)}%', escape='\\'),
-                Character.behavior.ilike(f'%{escape_like(search_query)}%', escape='\\'),
-                Character.appearance.ilike(f'%{escape_like(search_query)}%', escape='\\')
-            )
-        )
-
+    # Search is applied in Python after this privacy-scoped database query.
     return query.order_by(Character.created_at.desc())
 
 
@@ -38,7 +30,7 @@ def _visible_characters_query(search_query):
 def index():
     """Главная страница — сетка карточек персонажей."""
     search_query = request.args.get('search', '').strip()
-    characters = _visible_characters_query(search_query).all()
+    characters = rank_characters(search_query, _visible_characters_query(search_query).all())
     # Агрегаты одним набором групповых запросов вместо N+1 (аудит п. 45)
     char_stats = character_stats_map(c.id for c in characters)
     return render_template('main/index.html', characters=characters,
@@ -51,7 +43,7 @@ def index():
 def search_characters_api():
     """API для динамического поиска персонажей."""
     search_query = request.args.get('q', '').strip()
-    characters = _visible_characters_query(search_query).all()
+    characters = rank_characters(search_query, _visible_characters_query(search_query).all())
     stats = character_stats_map(c.id for c in characters)
 
     result = []
