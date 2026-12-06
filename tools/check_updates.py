@@ -1,10 +1,7 @@
-"""Fetch the configured upstream with Dulwich and report whether it moved.
-
-This checks for updates without changing the checked-out files or branch.
-"""
+"""Pull the configured upstream with Dulwich, then refresh changed dependencies."""
 from __future__ import annotations
 
-import io
+import subprocess
 import sys
 from pathlib import Path
 
@@ -16,58 +13,74 @@ def main() -> int:
     root = Path(__file__).resolve().parents[1]
     try:
         with Repo(str(root)) as repo:
-            config = repo.get_config()
             head_ref = repo.refs.read_ref(b"HEAD") or b""
-            local_branch_ref = head_ref[5:] if head_ref.startswith(b"ref: ") else b""
+            if not head_ref.startswith(b"ref: refs/heads/"):
+                print("Cannot update from a detached HEAD; check out a local branch first.")
+                return 2
+
+            local_branch_ref = head_ref[5:]
             local_branch = local_branch_ref.removeprefix(b"refs/heads/")
+            config = repo.get_config()
             remote_name = b"origin"
             merge_ref = b"refs/heads/main"
-
-            if local_branch:
-                branch_section = (b"branch", local_branch)
-                try:
-                    remote_name = config.get(branch_section, b"remote")
-                    merge_ref = config.get(branch_section, b"merge")
-                except KeyError:
-                    pass
+            branch_section = (b"branch", local_branch)
+            try:
+                remote_name = config.get(branch_section, b"remote")
+                merge_ref = config.get(branch_section, b"merge")
+            except KeyError:
+                pass
 
             remote_section = (b"remote", remote_name)
             try:
                 remote_url = config.get(remote_section, b"url").decode("utf-8")
             except KeyError:
-                print("No Git remote is configured; cannot check for updates.")
+                print("No Git remote is configured; cannot update this checkout.")
                 return 2
 
+            expected_local = b"refs/heads/" + merge_ref.removeprefix(b"refs/heads/")
+            if local_branch_ref != expected_local:
+                print(
+                    "Refusing to pull: the current local branch does not match its configured "
+                    "upstream branch. Switch to the intended branch first."
+                )
+                return 2
+
+            status = porcelain.status(repo)
+            if status.staged["add"] or status.staged["delete"] or status.staged["modify"] \
+                    or status.unstaged or status.untracked:
+                print("Refusing to update: commit or back up all tracked and untracked changes first.")
+                return 2
+
+            before = repo.head()
+            requirements_path = root / "requirements.txt"
+            old_requirements = requirements_path.read_bytes() if requirements_path.exists() else None
             print(f"Checking {remote_name.decode()} at {remote_url} ...")
-            result = porcelain.fetch(
+            # Dulwich performs a safe fast-forward only; force is deliberately disabled.
+            porcelain.pull(
                 str(root),
                 remote_location=remote_url,
-                outstream=io.StringIO(),
-                errstream=io.BytesIO(),
-                quiet=True,
+                refspecs=merge_ref,
+                fast_forward=True,
+                ff_only=True,
             )
-            upstream = result.refs.get(merge_ref)
-            if upstream is None:
-                # If no branch tracking config exists, use the remote's default branch.
-                upstream = result.refs.get(b"HEAD")
-            if upstream is None:
-                print("Could not identify the remote's default branch.")
-                return 2
+            after = repo.head()
 
-            current = repo.head()
-            if current == upstream:
-                print("You're up to date.")
+            if after == before:
+                print("Already up to date.")
                 return 0
 
-            print("An update is available.")
-            print(f"  Local:  {current.decode()[:12]}")
-            print(f"  Remote: {upstream.decode()[:12]}")
-            print("This check only fetched Git metadata; it did not modify your files.")
-            print("Review your changes, back up instance/ if needed, then update deliberately.")
-            print("With Dulwich: python -c \"from dulwich import porcelain; porcelain.pull('.')\"")
+            print(f"Updated: {before.decode()[:12]} → {after.decode()[:12]}")
+            new_requirements = requirements_path.read_bytes() if requirements_path.exists() else None
+            if new_requirements != old_requirements and requirements_path.exists():
+                print("requirements.txt changed; installing updated Python dependencies...")
+                subprocess.check_call(
+                    [sys.executable, "-m", "pip", "install", "-r", str(requirements_path)],
+                    cwd=root,
+                )
+            print("Update complete. Restart the application if it is running.")
             return 0
-    except Exception as exc:  # network, protocol, malformed repository, etc.
-        print(f"Could not check for updates: {exc}", file=sys.stderr)
+    except Exception as exc:  # network, protocol, repository, or dependency errors
+        print(f"Could not update the project: {exc}", file=sys.stderr)
         return 1
 
 
