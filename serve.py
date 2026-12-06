@@ -22,7 +22,9 @@ if __name__ == '__main__':
     host = os.environ.get('HOST', Config.HOST)
     port = int(os.environ.get('PORT', Config.PORT))
     threads = int(os.environ.get('THREADS', '8'))
-    logging.getLogger(__name__).info('Запуск waitress на %s:%s (threads=%s, 1 процесс)', host, port, threads)
+    logging.getLogger(__name__).info(
+        'Запускаю botyaraRP: http://%s:%s (рабочих потоков: %s)', host, port, threads
+    )
     # send_bytes=1: не буферизовать мелкие куски SSE — стрим должен
     # доходить до клиента сразу, а не одним пакетом в конце.
     serve(app, host=host, port=port, threads=threads, send_bytes=1)

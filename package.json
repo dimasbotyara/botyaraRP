@@ -1,7 +1,7 @@
 {
   "name": "botyararp-e2e",
   "private": true,
-  "description": "E2E и визуальные регрессии BotyaraRP (аудит п. 44)",
+  "description": "E2E и визуальные регрессии botyaraRP (аудит п. 44)",
   "scripts": {
     "e2e": "playwright test",
     "e2e:update": "playwright test --update-snapshots",

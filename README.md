@@ -95,14 +95,82 @@ Captured with Playwright and Chromium on an isolated test instance with demo cha
    python app.py     # development entry point (debug only with FLASK_DEBUG=1)
    ```
 
+   On Windows, use `start.bat`; on Linux/macOS, use `./start.sh`. They create `.venv`, install only missing or mismatched requirements, and start Waitress. Startup output is colored when the terminal supports it. Python 3.12+ is required; the first setup needs internet access to download packages.
+5. Update the project with `check-updates.bat` or `./check-updates.sh`. Dulwich (Git implemented in Python) performs a safe fast-forward pull only when the working tree is clean and the current branch matches its upstream. If `requirements.txt` changes, dependencies are reinstalled; restart the app after updating. To pull manually from Python at the repository root:
+
+   ```bash
+   python -c "from dulwich import porcelain; porcelain.pull('.')"
+   ```
+
+   Dulwich does not require the Git CLI, but remote updates require internet access. Back up `instance/` before updating.
+
    By default the app listens on `127.0.0.1:5100`. `HOST`, `PORT`, `THREADS` and other options are documented in `.env.example`.
-5. Open `http://127.0.0.1:5100`, register, then grant yourself admin rights by adding your nickname to `admins.txt` in the project root (see below) or from the server console:
+6. Open `http://127.0.0.1:5100`, register, then grant yourself admin rights by adding your nickname to `admins.txt` in the project root (see below) or from the server console:
 
    ```bash
    flask --app app make-admin <your-username>
    ```
 
    Configure the LM Studio address, model, context size and response reserve in the admin panel. The default server-side address is `127.0.0.1:1234`.
+
+### 🔁 Start the app automatically at login
+
+The launch scripts keep the server in the foreground. Configure autostart for your own account; OS administrator privileges are not needed. Run the app once manually with `start.sh` or `start.bat` first. LM Studio is a separate service—configure it to start automatically too if the chat needs a local model. By default the website listens only on this computer (`127.0.0.1`).
+
+#### Linux (systemd user service)
+
+1. Get the absolute project path by running `pwd` in the project root.
+2. Create `~/.config/systemd/user/botyaraRP.service`, replacing `/home/USER/PATH/botyaraRP` with that path:
+
+   ```ini
+   [Unit]
+   Description=botyaraRP web app
+   After=network.target
+
+   [Service]
+   Type=simple
+   WorkingDirectory=/home/USER/PATH/botyaraRP
+   ExecStart=/home/USER/PATH/botyaraRP/.venv/bin/python /home/USER/PATH/botyaraRP/serve.py
+   Restart=on-failure
+   RestartSec=5
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+3. Enable it: `systemctl --user daemon-reload` then `systemctl --user enable --now botyaraRP.service`. Check with `systemctl --user status botyaraRP`; follow logs with `journalctl --user -u botyaraRP -f`.
+4. To keep it running after logout, enable lingering with `loginctl enable-linger "$USER"` (availability depends on the distribution).
+
+#### macOS (LaunchAgent)
+
+Create `~/Library/LaunchAgents/com.botyararp.server.plist`, replacing both absolute paths below with the actual project path (plist files do not expand `$HOME`):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.botyararp.server</string>
+  <key>ProgramArguments</key><array>
+    <string>/absolute/path/botyaraRP/.venv/bin/python</string>
+    <string>/absolute/path/botyaraRP/serve.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>/absolute/path/botyaraRP</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/tmp/botyaraRP.out.log</string>
+  <key>StandardErrorPath</key><string>/tmp/botyaraRP.err.log</string>
+</dict></plist>
+```
+
+Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.botyararp.server.plist`. Stop and unload it with `launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.botyararp.server.plist`.
+
+#### Windows 10/11 (Task Scheduler)
+
+1. Open **Task Scheduler** → **Create Basic Task**, and choose **When I log on**.
+2. Choose **Start a program**. Set **Program/script** to the full path of `start.bat`, and **Start in** to the absolute project directory.
+3. Run it as your own account. To stop the app, close its console window or end it in Task Manager.
+
+If startup fails, first verify manual startup, the project and `.venv` paths, and the port in `.env`. Do not expose the site to the public internet by changing `HOST` unless TLS, authentication, and network restrictions are configured.
 
 ### 👑 Admins: the admins.txt file
 

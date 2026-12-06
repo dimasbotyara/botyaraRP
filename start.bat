@@ -31,11 +31,16 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-echo Installing or checking dependencies...
-python -m pip install -r requirements.txt
-if errorlevel 1 goto :failed
+python tools\dependencies_ready.py
+if errorlevel 1 (
+    echo Installing missing Python dependencies...
+    python -m pip install --disable-pip-version-check --quiet -r requirements.txt
+    if errorlevel 1 goto :failed
+    python tools\dependencies_ready.py
+    if errorlevel 1 goto :failed
+)
 
-echo Starting BotyaraRP...
+echo Starting botyaraRP...
 python serve.py
 if errorlevel 1 goto :failed
 exit /b 0

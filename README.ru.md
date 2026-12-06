@@ -115,6 +115,65 @@
 
    В админ-панели настройте адрес LM Studio, модель, размер контекста и резерв на ответ. Адрес по умолчанию на стороне сервера приложения — `127.0.0.1:1234`.
 
+### 🔁 Автозапуск приложения при входе в систему
+
+Скрипты запуска держат сервер в foreground. Настраивайте автозапуск для своей учётной записи; для этого не нужны права администратора ОС. Перед настройкой один раз запустите проект вручную через `start.sh` или `start.bat`. LM Studio запускается отдельно: если чату нужна локальная модель, настройте автозапуск и для LM Studio. По умолчанию сайт доступен только на этом компьютере (`127.0.0.1`).
+
+#### Linux (systemd user service)
+
+1. Узнайте абсолютный путь проекта командой `pwd` из его корня.
+2. Создайте `~/.config/systemd/user/botyaraRP.service`, заменив `/home/ИМЯ/ПУТЬ/botyaraRP` на свой путь:
+
+   ```ini
+   [Unit]
+   Description=botyaraRP web app
+   After=network.target
+
+   [Service]
+   Type=simple
+   WorkingDirectory=/home/ИМЯ/ПУТЬ/botyaraRP
+   ExecStart=/home/ИМЯ/ПУТЬ/botyaraRP/.venv/bin/python /home/ИМЯ/ПУТЬ/botyaraRP/serve.py
+   Restart=on-failure
+   RestartSec=5
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+3. Включите службу: `systemctl --user daemon-reload` и `systemctl --user enable --now botyaraRP.service`. Проверка: `systemctl --user status botyaraRP`; логи: `journalctl --user -u botyaraRP -f`.
+4. Чтобы служба продолжала работать после выхода из пользовательской сессии, включите linger: `loginctl enable-linger "$USER"` (зависит от конфигурации дистрибутива).
+
+#### macOS (LaunchAgent)
+
+Создайте `~/Library/LaunchAgents/com.botyararp.server.plist`, указав в `ProgramArguments` абсолютный путь к проекту (в plist переменная `$HOME` не раскрывается):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.botyararp.server</string>
+  <key>ProgramArguments</key><array>
+    <string>/полный/путь/к/botyaraRP/.venv/bin/python</string>
+    <string>/полный/путь/к/botyaraRP/serve.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>/полный/путь/к/botyaraRP</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/tmp/botyaraRP.out.log</string>
+  <key>StandardErrorPath</key><string>/tmp/botyaraRP.err.log</string>
+</dict></plist>
+```
+
+Загрузите агент: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.botyararp.server.plist`. Остановить и отключить: `launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.botyararp.server.plist`.
+
+#### Windows 10/11 (Планировщик заданий)
+
+1. Откройте **Планировщик заданий** → **Создать простую задачу** и задайте триггер **При входе в систему**.
+2. Действие: **Запустить программу**, программа — полный путь к `start.bat`; поле **Рабочая папка / Start in** — абсолютный путь к каталогу проекта.
+3. Оставьте запуск от своей учётной записи и сохраните задачу. Для остановки завершите появившееся окно приложения или остановите процесс через Диспетчер задач.
+
+Если служба не запускается, сначала проверьте запуск вручную, путь к проекту, `.venv` и доступность порта из `.env`. Не выставляйте сайт в публичную сеть, меняя `HOST`, без TLS, аутентификации и сетевых ограничений.
+
 ### 👑 Администраторы: файл admins.txt
 
 Права администратора управляются файлом `admins.txt` в корне проекта (путь переопределяется переменной `ADMINS_FILE`). Авто-админа по имени нет: регистрация сама по себе прав не выдаёт.
