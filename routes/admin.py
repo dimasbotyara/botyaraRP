@@ -80,7 +80,13 @@ def settings():
     # Получаем список моделей. Сохранённые значения остаются в choices,
     # даже если LM Studio недоступна (аудит п. 29) — иначе валидация
     # мешала бы редактировать остальные настройки.
-    models = get_available_models()
+    requested_host = request.form.get('lm_studio_host') if request.method == 'POST' else None
+    requested_port = request.form.get('lm_studio_port') if request.method == 'POST' else None
+    try:
+        requested_port = int(requested_port) if requested_port else None
+    except (TypeError, ValueError):
+        requested_port = None
+    models = get_available_models(host=requested_host, port=requested_port)
 
     def build_choices(saved_value):
         choices = [('', t('admin.settings.not_selected'))] + [(m, m) for m in models]
@@ -127,8 +133,16 @@ def settings():
 @admin_bp.route('/refresh_models')
 @admin_required
 def refresh_models():
-    """AJAX: обновить список моделей."""
-    models = get_available_models()
+    """AJAX: получить модели с адреса LM Studio из формы (включая несохранённый)."""
+    host = (request.args.get('host') or '').strip() or None
+    raw_port = request.args.get('port')
+    try:
+        port = int(raw_port) if raw_port else None
+        if port is not None and not 1 <= port <= 65535:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid_port'}), 400
+    models = get_available_models(host=host, port=port)
     return jsonify(models)
 
 
