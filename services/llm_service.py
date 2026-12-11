@@ -27,15 +27,20 @@ def _timeouts():
     return 5, 120
 
 
-def get_lm_studio_base_url():
+def get_lm_studio_base_url(host=None, port=None):
     settings = SiteSettings.get_settings()
-    return f"http://{settings.lm_studio_host}:{settings.lm_studio_port}"
+    host = (host or settings.lm_studio_host).strip()
+    port = port or settings.lm_studio_port
+    # IPv6 literals must be bracketed in URLs.
+    if ':' in host and not host.startswith('['):
+        host = f'[{host}]'
+    return f"http://{host}:{port}"
 
 
-def get_available_models():
-    """Получить список доступных моделей из LM Studio."""
+def get_available_models(host=None, port=None):
+    """Получить список доступных моделей из указанного сервера LM Studio."""
     try:
-        base_url = get_lm_studio_base_url()
+        base_url = get_lm_studio_base_url(host, port)
         connect_timeout, _ = _timeouts()
         response = requests.get(f"{base_url}/v1/models", timeout=(connect_timeout, 10))
         if response.status_code == 200:

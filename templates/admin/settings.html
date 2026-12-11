@@ -113,7 +113,10 @@
 {% block scripts %}
 <script>
 function refreshModels() {
-    fetch('/admin/refresh_models')
+    const host = document.getElementById('lm_studio_host').value.trim();
+    const port = document.getElementById('lm_studio_port').value;
+    const params = new URLSearchParams({host, port});
+    fetch(`/admin/refresh_models?${params.toString()}`)
         .then(r => r.json())
         .then(models => {
             const rpSelect = document.getElementById('rp_model');
