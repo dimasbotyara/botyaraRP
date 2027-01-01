@@ -25,6 +25,7 @@ from services.chat_history import (
     _resolve_variant_group,
     _variant_group,
     _variant_group_of_last,
+    detach_variant_children,
 )
 from services.chat_history import _is_default_chat_title as _is_default_chat_title
 from services.llm_service import (
@@ -36,6 +37,7 @@ from services.llm_service import (
     stream_chat_completion,
 )
 from services.queue_service import generation_queue
+from services.request_params import int_arg, json_object
 from services.search import escape_like
 from services.timeutils import iso_utc, utcnow
 
@@ -150,7 +152,7 @@ def character_chats(character_id):
     active_chat = None
     messages = []
     if chats:
-        active_chat_id = request.args.get('chat_id', type=int)
+        active_chat_id = int_arg('chat_id')
         if active_chat_id:
             active_chat = Chat.query.filter_by(
                 id=active_chat_id, user_id=current_user.id, character_id=character_id).first()
@@ -240,7 +242,7 @@ def rename_chat(chat_id):
     if denied:
         return denied
     chat = _load_chat(chat_id)
-    data = request.get_json(silent=True) or {}
+    data = json_object()
     new_title = str(data.get('title', '')).strip()
     if new_title:
         chat.title = new_title[:200]
@@ -255,7 +257,7 @@ def send_message(chat_id):
     if denied:
         return denied
     chat = _load_chat(chat_id)
-    data = request.get_json(silent=True) or {}
+    data = json_object()
     user_message = str(data.get('message', '')).strip()
 
     if not user_message:
@@ -388,7 +390,7 @@ def rate_message(message_id):
     if message.role != 'assistant':
         return jsonify({'error': t('error.rate_only_bot')}), 400
 
-    data = request.get_json(silent=True) or {}
+    data = json_object()
     action = data.get('action')
 
     if action == 'like':
@@ -412,7 +414,7 @@ def edit_message(message_id):
         return denied
     message, chat = _load_message(message_id)
 
-    data = request.get_json(silent=True) or {}
+    data = json_object()
     new_content = str(data.get('content', '')).strip()
 
     if not new_content:
@@ -443,6 +445,11 @@ def delete_message(message_id):
         return denied
     message, chat = _load_message(message_id)
 
+    # Варианты ответа ссылаются на базу через messages.variant_of (FK на
+    # messages.id), поэтому удаление базы с «детьми» падало IntegrityError
+    # (HTTP 500): активный вариант становится новой базой, остальные
+    # переводятся на него — группа и выбранный ответ сохраняются.
+    detach_variant_children(message)
     db.session.delete(message)
     chat.updated_at = utcnow()
     # История изменилась — маркеры точных токенов устарели (план, этап 5).

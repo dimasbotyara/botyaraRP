@@ -6,7 +6,8 @@
     "e2e": "playwright test",
     "e2e:update": "playwright test --update-snapshots",
     "e2e:report": "playwright show-report",
-    "test:markdown": "node tests/test_markdown.js"
+    "test:markdown": "node tests/test_markdown.js",
+    "test:chat-generation": "node tests/test_chat_generation.js"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

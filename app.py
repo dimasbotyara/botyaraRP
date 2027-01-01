@@ -5,15 +5,35 @@ import os
 
 import click
 import requests as http_requests
+import sqlalchemy as sa
 from flask import Flask, g, jsonify, request, url_for
 from flask_login import LoginManager
 from flask_migrate import Migrate, stamp, upgrade
 from flask_wtf import CSRFProtect
 from sqlalchemy import event, inspect, text
+from werkzeug.routing import IntegerConverter, ValidationError
 
 from config import Config
 from models import SiteSettings, User, db
+from services.request_params import SQLITE_INT_MAX
 from services.sqlite_diagnostics import lock_kind
+
+
+class _BoundedIntConverter(IntegerConverter):
+    """int-конвертер URL, не пропускающий значения вне диапазона SQLite.
+
+    SQLite INTEGER — знаковое 64-битное число. Маршруты вида
+    ``/chat/context/<int:chat_id>`` принимали любое целое из URL, и запрос
+    в БД падал с ``OverflowError`` (HTTP 500). Теперь такой путь не
+    матчится и отдаётся обычный 404.
+    """
+
+    def to_python(self, value):
+        parsed = super().to_python(value)
+        if abs(parsed) > SQLITE_INT_MAX:
+            raise ValidationError()
+        return parsed
+
 
 login_manager = LoginManager()
 login_manager.login_view = 'auth.login'
@@ -37,36 +57,67 @@ _SQLITE_PRAGMAS = (
     'PRAGMA foreign_keys=ON',
 )
 
-# Колонки, добавленные до появления миграций Alembic. Нужны только для
-# перевода старых баз (созданных через create_all) под управление
-# миграциями: недостающие колонки дополняются, затем база помечается
-# текущей ревизией (stamp). Дальнейшие изменения схемы — через миграции.
-_SCHEMA_ADDITIONS = {
-    'site_settings': {
-        'context_size': 'INTEGER DEFAULT 8000',
-        'max_response_tokens': 'INTEGER DEFAULT 2048',
-    },
-    'messages': {
-        'is_greeting': 'BOOLEAN DEFAULT 0',
-    },
-    'users': {
-        'language': 'VARCHAR(5)',
-    },
-}
+def _column_ddl(column, dialect):
+    """DDL для ``ALTER TABLE ... ADD COLUMN`` по описанию колонки модели.
+
+    Берём тип из модели и скалярный default (``default=False`` → 0 и т. п.).
+    SQLite не умеет добавлять NOT NULL-колонку без значения, поэтому для
+    NOT NULL без default подставляем пустое значение по типу.
+    """
+    ddl = column.type.compile(dialect=dialect)
+    default_sql = None
+    default = column.default
+    if default is not None and default.is_scalar:
+        value = default.arg
+        if isinstance(value, bool):
+            default_sql = '1' if value else '0'
+        elif isinstance(value, (int, float)):
+            default_sql = repr(value)
+        elif isinstance(value, str):
+            default_sql = "'" + value.replace("'", "''") + "'"
+    if not column.nullable and default_sql is None:
+        if isinstance(column.type, (sa.String, sa.Text)):
+            default_sql = "''"
+        elif isinstance(column.type, (sa.Integer, sa.Float, sa.Numeric, sa.Boolean)):
+            default_sql = '0'
+    if default_sql is not None:
+        ddl += f' DEFAULT {default_sql}'
+    if not column.nullable and default_sql is not None:
+        ddl += ' NOT NULL'
+    return ddl
 
 
 def ensure_schema():
-    """Добавляет недостающие колонки в старую SQLite-базу (до миграций)."""
+    """Дополняет старую SQLite-базу (до миграций) колонками и индексами.
+
+    Раньше здесь был жёсткий список колонок, и любая колонка, добавленная
+    позже миграцией, оставалась отсутствующей: база без ``alembic_version``
+    получала stamp head, а первый же запрос к модели падал с
+    ``no such column`` (например, ``site_settings.temperature``). Теперь
+    недостающие колонки и индексы выводятся из моделей, поэтому старая база
+    приводится к актуальной схеме автоматически.
+    """
+    logger = logging.getLogger(__name__)
     inspector = inspect(db.engine)
     tables = set(inspector.get_table_names())
-    for table, columns in _SCHEMA_ADDITIONS.items():
-        if table not in tables:
+    dialect = db.engine.dialect
+    conn = db.session.connection()
+    for table in db.metadata.sorted_tables:
+        if table.name not in tables:
             continue
-        existing = {c['name'] for c in inspector.get_columns(table)}
-        for name, ddl in columns.items():
-            if name not in existing:
-                db.session.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {ddl}'))
-                logging.getLogger(__name__).info('Схема: добавлена колонка %s.%s', table, name)
+        existing = {c['name'] for c in inspector.get_columns(table.name)}
+        for column in table.columns:
+            if column.name in existing:
+                continue
+            ddl = _column_ddl(column, dialect)
+            conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {column.name} {ddl}'))
+            logger.info('Схема: добавлена колонка %s.%s', table.name, column.name)
+    # Индексы создаются после колонок (индекс может ссылаться на новую).
+    for table in db.metadata.sorted_tables:
+        if table.name not in tables:
+            continue
+        for index in sorted(table.indexes, key=lambda i: i.name or ''):
+            index.create(bind=conn, checkfirst=True)
     db.session.commit()
 
 
@@ -198,6 +249,11 @@ def create_app():
 
     app = Flask(__name__)
     app.config.from_object(Config)
+
+    # Ограниченный int-конвертер URL: SQLite не биндит целые больше
+    # 64 бит, и /chat/context/99999999999999999999999 падал с
+    # OverflowError (HTTP 500). Теперь такой путь просто не матчится (404).
+    app.url_map.converters['int'] = _BoundedIntConverter
 
     # Оверлей настроек: прямой переход на /settings/ открывает панель
     # поверх экрана; шаблон определяет это по флагу settings_open.
