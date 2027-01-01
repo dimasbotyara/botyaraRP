@@ -94,7 +94,12 @@ def dump_character_card(character):
 def _from_dict(payload):
     """Приводит словарь карточки к полям Character (без записи в БД)."""
     data = payload.get('data') if isinstance(payload.get('data'), dict) else {}
-    ext = ((data.get('extensions') or {}).get('botyararp')) if isinstance(data, dict) else None
+    # extensions в чужих карточках бывает строкой/списком — раньше
+    # .get('botyararp') ронял импорт в 500 вместо понятной ошибки/импорта.
+    extensions = data.get('extensions')
+    if not isinstance(extensions, dict):
+        extensions = {}
+    ext = extensions.get('botyararp')
     ext = ext if isinstance(ext, dict) else {}
 
     def pick(*values):

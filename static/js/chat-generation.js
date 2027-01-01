@@ -138,13 +138,13 @@ function updateSendButton() {
     const ic = document.getElementById('send-icon');
     if (!btn || !ic) return;
     if (isGenerating) {
-        ic.innerHTML = '<use href="${ICONS_URL}#stop"></use>';
+        ic.innerHTML = `<use href="${ICONS_URL}#stop"></use>`;
         btn.onclick = stopGeneration;
         btn.title = t('chat.stop');
         btn.setAttribute('aria-label', t('chat.stop_aria'));
         btn.classList.add('stop-btn');
     } else {
-        ic.innerHTML = '<use href="${ICONS_URL}#send"></use>';
+        ic.innerHTML = `<use href="${ICONS_URL}#send"></use>`;
         btn.onclick = sendMessage;
         btn.title = t('chat.send');
         btn.setAttribute('aria-label', t('chat.send_aria'));

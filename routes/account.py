@@ -13,6 +13,7 @@ from services.account_service import (
 from services.jobs import job_runner
 from services.queue_service import generation_queue
 from services.rate_limit import login_limiter
+from services.request_params import payload_object, text_field
 
 account_bp = Blueprint('account', __name__, url_prefix='/account')
 
@@ -50,9 +51,11 @@ def delete():
     if denied:
         return denied
 
-    data = request.get_json(silent=True) or request.form
-    password = data.get('password') or ''
-    confirm_username = (data.get('confirm_username') or '').strip().lower()
+    data = payload_object()
+    # Не-строки (число в JSON, например confirm_username: 5) раньше
+    # роняли .strip()/check_password() в 500 — приводим к строке.
+    password = text_field(data, 'password')
+    confirm_username = text_field(data, 'confirm_username').strip().lower()
 
     user = db.session.get(User, current_user.id)
     if user is None:

@@ -23,10 +23,30 @@ from models import (
 from services.backup_service import create_backup, restore_backup
 from services.llm_service import get_available_models
 from services.log_service import log_activity
+from services.request_params import int_arg, json_object, text_field
 from services.search import escape_like
 from services.timeutils import utcnow
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
+
+# Верхняя граница лимита токенов — как в UserTokenLimitForm (forms.py).
+MAX_TOKEN_LIMIT = 10000000
+
+# Длительности банов: значение формы -> timedelta (None — навсегда).
+_BAN_DURATIONS = {
+    '10s': timedelta(seconds=10),
+    '1m': timedelta(minutes=1),
+    '5m': timedelta(minutes=5),
+    '30m': timedelta(minutes=30),
+    '1h': timedelta(hours=1),
+    '6h': timedelta(hours=6),
+    '12h': timedelta(hours=12),
+    '1d': timedelta(days=1),
+    '3d': timedelta(days=3),
+    '7d': timedelta(days=7),
+    '30d': timedelta(days=30),
+    'permanent': None,
+}
 
 
 def admin_required(f):
@@ -159,14 +179,19 @@ def users():
 def set_user_token_limit(user_id):
     """Установить лимит токенов для конкретного пользователя."""
     user = User.query.get_or_404(user_id)
-    data = request.get_json(silent=True) or {}
+    data = json_object()
     new_limit = data.get('token_limit', 32000)
 
     try:
         new_limit = int(new_limit)
         if new_limit < 0:
             new_limit = 0
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
+        return jsonify({'error': t('error.invalid_value')}), 400
+
+    # Верхняя граница как в форме админки (UserTokenLimitForm):
+    # без неё значение больше 2**63-1 роняло commit в OverflowError (500).
+    if new_limit > MAX_TOKEN_LIMIT:
         return jsonify({'error': t('error.invalid_value')}), 400
 
     user.token_limit_per_hour = new_limit
@@ -182,7 +207,7 @@ def set_user_admin(user_id):
     from services.admin_service import set_admin
 
     user = User.query.get_or_404(user_id)
-    data = request.get_json(silent=True) or {}
+    data = json_object()
     make_admin = bool(data.get('is_admin'))
 
     # Свои права менять нельзя — защита от случайного самопонижения
@@ -205,18 +230,22 @@ def set_user_admin(user_id):
 @admin_required
 def ban_user():
     """Забанить пользователя."""
+    # JSON-тело может быть не словарём (список/строка/число) — тогда
+    # читаем форму, а не падаем на data.get(...) с 500.
     data = request.get_json(silent=True) if request.is_json else None
-
-    if data:
-        username = str(data.get('username') or '').strip()
-        ip_address = str(data.get('ip_address') or '').strip()
-        reason = str(data.get('reason') or '').strip()
-        duration = data.get('duration', '1h')
+    if isinstance(data, dict):
+        username = text_field(data, 'username').strip()
+        ip_address = text_field(data, 'ip_address').strip()
+        reason = text_field(data, 'reason').strip()
+        duration = text_field(data, 'duration', '1h')
     else:
         username = request.form.get('username', '').strip()
         ip_address = request.form.get('ip_address', '').strip()
         reason = request.form.get('reason', '').strip()
         duration = request.form.get('duration', '1h')
+
+    if not isinstance(duration, str) or duration not in _BAN_DURATIONS:
+        duration = '1h'
 
     if not username and not ip_address:
         if request.is_json:
@@ -224,26 +253,10 @@ def ban_user():
         flash(t('flash.ban_need_target'), 'error')
         return redirect(url_for('admin.index'))
 
-    # Парсим длительность
-    duration_map = {
-        '10s': timedelta(seconds=10),
-        '1m': timedelta(minutes=1),
-        '5m': timedelta(minutes=5),
-        '30m': timedelta(minutes=30),
-        '1h': timedelta(hours=1),
-        '6h': timedelta(hours=6),
-        '12h': timedelta(hours=12),
-        '1d': timedelta(days=1),
-        '3d': timedelta(days=3),
-        '7d': timedelta(days=7),
-        '30d': timedelta(days=30),
-        'permanent': None,
-    }
-
     is_permanent = (duration == 'permanent')
     expires_at = None
     if not is_permanent:
-        delta = duration_map.get(duration, timedelta(hours=1))
+        delta = _BAN_DURATIONS.get(duration, timedelta(hours=1))
         expires_at = utcnow() + delta
 
     # Находим пользователя если указан ник
@@ -334,7 +347,7 @@ def logs():
     """Страница логов с пагинацией, поиском и фильтрами (аудит п. 48)."""
     from models import ActivityLog
 
-    page = request.args.get('page', 1, type=int)
+    page = int_arg('page', 1, minimum=1)
     category = request.args.get('category', '')
     level = request.args.get('level', '')
     search = request.args.get('q', '').strip()

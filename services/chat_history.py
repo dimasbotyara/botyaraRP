@@ -121,6 +121,29 @@ def _variant_group(message):
     return base_id, variants
 
 
+def detach_variant_children(message):
+    """Готовит удаление сообщения, у которого есть варианты ответа.
+
+    ``messages.variant_of`` — внешний ключ на ``messages.id`` без
+    ON DELETE, поэтому удаление основного варианта (базы) с детьми
+    падало с IntegrityError (HTTP 500). Вместо этого самый поздний
+    (активный) вариант становится новой базой, остальные переводятся
+    на него — группа и активный ответ сохраняются.
+
+    Возвращает id нового основного варианта или None, если детей нет.
+    """
+    children = Message.query.filter_by(variant_of=message.id).order_by(
+        Message.created_at.asc(), Message.id.asc()).all()
+    if not children:
+        return None
+    new_base = children[-1]
+    new_base.variant_of = None
+    for child in children[:-1]:
+        child.variant_of = new_base.id
+    db.session.flush()
+    return new_base.id
+
+
 def _exact_usage_from_last(chat):
     """Токены последней генерации, если они ещё действительны (план, этап 5).
 
